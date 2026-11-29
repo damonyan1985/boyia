@@ -82,6 +82,7 @@ struct SyncMethodConfig {
     native: Option<syn::Ident>,
     method: LitStr,
     callback: SyncCallbackMode,
+    varargs: bool,
 }
 
 #[derive(Default)]
@@ -188,45 +189,66 @@ impl Parse for SyncMethodConfig {
         let mut native = None;
         let mut method = None;
         let mut callback = SyncCallbackMode::None;
+        let mut varargs = false;
 
         while !input.is_empty() {
             let key: syn::Ident = input.parse()?;
-            input.parse::<syn::Token![=]>()?;
-            match key.to_string().as_str() {
-                "native" => native = Some(input.parse()?),
-                "method" => method = Some(parse_string_lit(input)?),
-                "callback" => {
-                    let mode = parse_string_lit(input)?;
-                    match mode.value().as_str() {
-                        "persistent" => callback = SyncCallbackMode::Persistent,
-                        "owned" => callback = SyncCallbackMode::Owned,
-                        other => {
-                            return Err(syn::Error::new_spanned(
-                                mode,
-                                format!(
-                                    "unsupported callback mode `{other}`; expected `persistent` or `owned`"
-                                ),
-                            ));
+            if input.peek(syn::Token![=]) {
+                input.parse::<syn::Token![=]>()?;
+                match key.to_string().as_str() {
+                    "native" => native = Some(input.parse()?),
+                    "method" => method = Some(parse_string_lit(input)?),
+                    "callback" => {
+                        let mode = parse_string_lit(input)?;
+                        match mode.value().as_str() {
+                            "persistent" => callback = SyncCallbackMode::Persistent,
+                            "owned" => callback = SyncCallbackMode::Owned,
+                            other => {
+                                return Err(syn::Error::new_spanned(
+                                    mode,
+                                    format!(
+                                        "unsupported callback mode `{other}`; expected `persistent` or `owned`"
+                                    ),
+                                ));
+                            }
                         }
                     }
+                    "before" => {
+                        return Err(syn::Error::new(
+                            key.span(),
+                            "`before` is only supported on `#[boyia_async_builtin]`",
+                        ));
+                    }
+                    "class" => {
+                        return Err(syn::Error::new(
+                            key.span(),
+                            "`class` belongs on `#[boyia_class]`, not on `#[boyia_sync_builtin]`",
+                        ));
+                    }
+                    "varargs" => {
+                        return Err(syn::Error::new(
+                            key.span(),
+                            "`varargs` is a bare flag; write `varargs` without `= ...`",
+                        ));
+                    }
+                    other => {
+                        return Err(syn::Error::new(
+                            key.span(),
+                            format!(
+                                "unknown key `{other}`, expected `method`, `native`, `callback`, or `varargs`"
+                            ),
+                        ));
+                    }
                 }
-                "before" => {
-                    return Err(syn::Error::new(
-                        key.span(),
-                        "`before` is only supported on `#[boyia_async_builtin]`",
-                    ));
-                }
-                "class" => {
-                    return Err(syn::Error::new(
-                        key.span(),
-                        "`class` belongs on `#[boyia_class]`, not on `#[boyia_sync_builtin]`",
-                    ));
-                }
-                other => {
-                    return Err(syn::Error::new(
-                        key.span(),
-                        format!("unknown key `{other}`, expected `method`, `native`, or `callback`"),
-                    ));
+            } else {
+                match key.to_string().as_str() {
+                    "varargs" => varargs = true,
+                    other => {
+                        return Err(syn::Error::new(
+                            key.span(),
+                            format!("unknown flag `{other}`; the only bare flag is `varargs`"),
+                        ));
+                    }
                 }
             }
             if input.peek(Comma) {
@@ -240,6 +262,7 @@ impl Parse for SyncMethodConfig {
                 syn::Error::new(Span::call_site(), "missing `method = \"...\"` in attribute")
             })?,
             callback,
+            varargs,
         })
     }
 }
@@ -339,7 +362,7 @@ fn parse_optional_default(attrs: &[syn::Attribute]) -> Option<String> {
     None
 }
 
-fn collect_args(func: &ItemFn) -> syn::Result<(SelfArg, Vec<ArgInfo>)> {
+fn collect_args(func: &ItemFn, varargs: bool) -> syn::Result<(SelfArg, Vec<ArgInfo>)> {
     let mut self_arg = SelfArg::None;
     let mut args = Vec::new();
     let mut index = 1usize;
@@ -368,6 +391,28 @@ fn collect_args(func: &ItemFn) -> syn::Result<(SelfArg, Vec<ArgInfo>)> {
         if consumes_script_arg {
             index += 1;
         }
+    }
+    if varargs {
+        let Some(last) = args.last_mut() else {
+            return Err(syn::Error::new_spanned(
+                &func.sig,
+                "`varargs` requires a `Vec<BoyiaScalar>` or `Vec<String>` parameter as the last argument",
+            ));
+        };
+        if is_script_callback_type(&last.ty) {
+            return Err(syn::Error::new_spanned(
+                &last.ty,
+                "`varargs` cannot be combined with `callback = \"owned\"`; the last parameter must be `Vec<BoyiaScalar>` or `Vec<String>`",
+            ));
+        }
+        if !is_vec_boyia_scalar(&last.ty) && !is_vec_string(&last.ty) {
+            return Err(syn::Error::new_spanned(
+                &last.ty,
+                "`varargs` requires the last parameter to be `Vec<BoyiaScalar>` or `Vec<String>`",
+            ));
+        }
+        // The sink absorbs trailing script args; it does not occupy a fixed slot.
+        last.consumes_script_arg = false;
     }
     Ok((self_arg, args))
 }
@@ -493,6 +538,10 @@ fn is_boyia_scalar_type(ty: &Type) -> bool {
 
 fn is_vec_boyia_scalar(ty: &Type) -> bool {
     vec_element_type(ty).is_some_and(|inner| is_boyia_scalar_type(inner))
+}
+
+fn is_vec_string(ty: &Type) -> bool {
+    vec_element_type(ty).is_some_and(|inner| type_last_ident(inner).as_deref() == Some("String"))
 }
 
 fn is_option_vec_usize(ty: &Type) -> bool {
@@ -704,6 +753,18 @@ fn sync_arg_extraction(arg: &ArgInfo) -> syn::Result<proc_macro2::TokenStream> {
         });
     }
 
+    if is_vec_boyia_scalar(&arg.ty) {
+        return Ok(quote! {
+            let #name = ::boyia_plugin_sdk::some_or_end!(site.arg_scalar_array(#index));
+        });
+    }
+
+    if is_vec_string(&arg.ty) {
+        return Ok(quote! {
+            let #name = ::boyia_plugin_sdk::some_or_end!(site.arg_string_array(#index));
+        });
+    }
+
     if is_json_value_type(&arg.ty) {
         return Ok(quote! {
             let #name = {
@@ -738,7 +799,7 @@ fn sync_arg_extraction(arg: &ArgInfo) -> syn::Result<proc_macro2::TokenStream> {
             return Err(syn::Error::new_spanned(
                 &arg.ty,
                 format!(
-                    "unsupported parameter type `{other}`; use String, bool, integer, float, Vec<usize>, Vec<NestedVec>, or Option<String>"
+                    "unsupported parameter type `{other}`; use String, bool, integer, float, Vec<usize>, Vec<NestedVec>, Vec<BoyiaScalar>, Vec<String>, or Option<String>"
                 ),
             ));
         }
@@ -825,7 +886,7 @@ fn expand_async_method(
     func: &ItemFn,
     struct_ty: &Type,
 ) -> syn::Result<proc_macro2::TokenStream> {
-    let (self_arg, args) = collect_args(func)?;
+    let (self_arg, args) = collect_args(func, false)?;
     if self_arg != SelfArg::None {
         return Err(syn::Error::new_spanned(
             func,
@@ -884,7 +945,7 @@ fn expand_sync_method(
     func: &ItemFn,
     struct_ty: &Type,
 ) -> syn::Result<proc_macro2::TokenStream> {
-    let (self_arg, args) = collect_args(func)?;
+    let (self_arg, args) = collect_args(func, config.varargs)?;
     let mut func = func.clone();
     strip_optional_from_func(&mut func);
 
@@ -937,11 +998,39 @@ fn expand_sync_method(
     let work_name = &func.sig.ident;
     let handler_name = format_ident!("{}_handler", work_name);
     let native_name = resolve_native_name(work_name, config.native.as_ref());
-    let required_args = normal_args
+    // `varargs`: the last declared parameter is a `Vec<BoyiaScalar>`/`Vec<String>` sink
+    // that absorbs every remaining script argument; it does not occupy a fixed slot.
+    // The bool is `true` for `Vec<BoyiaScalar>`, `false` for `Vec<String>`.
+    let varargs_sink: Option<(&ArgInfo, bool)> = if config.varargs {
+        if owned_callback.is_some() {
+            return Err(syn::Error::new_spanned(
+                &func.sig,
+                "`varargs` cannot be combined with `callback = \"owned\"`",
+            ));
+        }
+        match normal_args.last() {
+            Some(last) if is_vec_boyia_scalar(&last.ty) => Some((last, true)),
+            Some(last) if is_vec_string(&last.ty) => Some((last, false)),
+            _ => {
+                return Err(syn::Error::new_spanned(
+                    &func.sig,
+                    "`varargs` requires the last parameter to be `Vec<BoyiaScalar>` or `Vec<String>`",
+                ))
+            }
+        }
+    } else {
+        None
+    };
+    let fixed_args: &[ArgInfo] = if varargs_sink.is_some() {
+        &normal_args[..normal_args.len() - 1]
+    } else {
+        normal_args
+    };
+    let has_callback_slot = tuple_return.is_some() || config.callback != SyncCallbackMode::None;
+    let required_args = fixed_args
         .iter()
         .filter(|a| a.consumes_script_arg && a.optional_default.is_none())
         .count();
-    let has_callback_slot = tuple_return.is_some() || config.callback != SyncCallbackMode::None;
     let min_locals = if has_callback_slot {
         if self_arg != SelfArg::None {
             (required_args + 3) as i32
@@ -954,10 +1043,23 @@ fn expand_sync_method(
         (required_args + 1) as i32
     };
     let arg_names: Vec<_> = normal_args.iter().map(|a| &a.name).collect();
-    let arg_extractions: Vec<_> = normal_args
+    let mut arg_extractions: Vec<proc_macro2::TokenStream> = fixed_args
         .iter()
         .map(sync_arg_extraction)
         .collect::<Result<_, _>>()?;
+    if let Some((sink, is_scalar)) = varargs_sink {
+        let sink_name = &sink.name;
+        let fixed_count = fixed_args.len() as i32;
+        let trailing = if has_callback_slot { 2i32 } else { 1i32 };
+        let collect = if is_scalar {
+            quote! { site.vararg_scalars(#fixed_count + 1, #trailing) }
+        } else {
+            quote! { site.vararg_strings(#fixed_count + 1, #trailing) }
+        };
+        arg_extractions.push(quote! {
+            let #sink_name = ::boyia_plugin_sdk::some_or_end!(#collect);
+        });
+    }
     let call_arg_names: Vec<proc_macro2::TokenStream> = arg_names
         .iter()
         .map(|name| quote! { #name })
@@ -1146,7 +1248,7 @@ fn expand_class(class_config: &ClassConfig, imp: &ItemImpl) -> syn::Result<proc_
                 )
             }
             BuiltinKind::Sync(cfg) => {
-                let (self_arg, _) = collect_args(&func)?;
+                let (self_arg, _) = collect_args(&func, false)?;
                 if self_arg != SelfArg::None {
                     needs_native_object = true;
                 }

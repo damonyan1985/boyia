@@ -12,6 +12,17 @@ class PluginSmoke {
         BY_Log("path join empty:  " + PathPlugin.join("a/b", ""));
         BY_Log("path join no base:" + PathPlugin.join("", "x/y"));
 
+        // PathPlugin.join (varargs, Vec<String>): any number of string segments.
+        BY_Log("path join va 3:   " + PathPlugin.join("a", "b", "c"));
+        BY_Log("path join va 1:   " + PathPlugin.join("only"));
+        BY_Log("path join va 0:   [" + PathPlugin.join() + "]");
+        BY_Log("path join va dd:  " + PathPlugin.join("a/b", "../c", "d.txt"));
+
+        // PathPlugin.joinAny (varargs, Vec<BoyiaScalar>): strings and numbers.
+        BY_Log("path joinAny s:   " + PathPlugin.joinAny("base", "sub", "file.txt"));
+        BY_Log("path joinAny si:  " + PathPlugin.joinAny("dir", 42));
+        BY_Log("path joinAny iii: " + PathPlugin.joinAny(1, 2, 3));
+
         // TimerPlugin: setTimeout fires after delay, clearTimeout cancels a pending one.
         // The callback measures the real elapsed time with TimerPlugin.now().
         var startMs = TimerPlugin.now();

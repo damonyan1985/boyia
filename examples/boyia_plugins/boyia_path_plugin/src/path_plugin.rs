@@ -2,7 +2,7 @@
 
 #![allow(dead_code)]
 
-use boyia_plugin_sdk::boyia_class;
+use boyia_plugin_sdk::{boyia_class, BoyiaScalar};
 use std::path::{Component, Path, PathBuf};
 
 fn path_normalize(path: &str) -> String {
@@ -31,13 +31,36 @@ fn path_join(base: &str, rel: &str) -> String {
     path_normalize(&joined.to_string_lossy())
 }
 
+/// Convert a scalar vararg into a path segment; arrays/maps are not path segments.
+fn scalar_to_string(s: BoyiaScalar) -> Option<String> {
+    match s {
+        BoyiaScalar::Str(s) => Some(s),
+        BoyiaScalar::Int(n) => Some(n.to_string()),
+        BoyiaScalar::Float(n) => Some(n.to_string()),
+        BoyiaScalar::Arr(_) | BoyiaScalar::Map(_) => None,
+    }
+}
+
 struct PathPluginBuiltins;
 
 #[boyia_class(name = "PathPlugin", registrar = builtin_path_plugin_class)]
 impl PathPluginBuiltins {
-    /// Join `rel` onto `base` and normalize `.` / `..`; absolute `rel` replaces `base`.
-    #[boyia_sync_builtin(method = "join")]
-    fn path_join_builtin(base: String, rel: String) -> String {
-        path_join(&base, &rel)
+    /// Join any number of string path segments and normalize `.` / `..`;
+    /// an absolute segment replaces everything before it.
+    #[boyia_sync_builtin(method = "join", varargs)]
+    fn path_join_builtin(parts: Vec<String>) -> String {
+        parts
+            .into_iter()
+            .fold(String::new(), |acc, part| path_join(&acc, &part))
+    }
+
+    /// Join any number of scalar path segments (strings / numbers) and normalize
+    /// `.` / `..`; an absolute segment replaces everything before it.
+    #[boyia_sync_builtin(method = "joinAny", varargs)]
+    fn path_join_any_builtin(parts: Vec<BoyiaScalar>) -> String {
+        parts
+            .into_iter()
+            .filter_map(scalar_to_string)
+            .fold(String::new(), |acc, part| path_join(&acc, &part))
     }
 }

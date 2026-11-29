@@ -261,6 +261,49 @@ impl<'a> SyncCallSite<'a> {
         }
     }
 
+    /// Total number of locals available for this call
+    /// (callee slot + fixed args + variadic args + trailing slots).
+    pub fn local_size(&self) -> LInt {
+        self.size
+    }
+
+    /// Read a script argument that must be a Boyia array, returning its elements as scalars.
+    pub fn arg_scalar_array(&mut self, index: LInt) -> Option<Vec<BoyiaScalar>> {
+        let val = unsafe { get_local_value(index, self.vm) as *const BoyiaValue };
+        unsafe { read_scalar_array(self.vm, val) }
+    }
+
+    /// Read a script argument that must be a Boyia array of strings.
+    pub fn arg_string_array(&mut self, index: LInt) -> Option<Vec<String>> {
+        let val = unsafe { get_local_value(index, self.vm) as *const BoyiaValue };
+        unsafe { read_string_array(val) }
+    }
+
+    /// Collect variadic scalar args from local `start` up to the trailing `this`/callback slots.
+    /// `trailing` is `1` when only `this` follows, `2` when a callback local precedes `this`.
+    pub fn vararg_scalars(&mut self, start: LInt, trailing: LInt) -> Option<Vec<BoyiaScalar>> {
+        let end = self.size - trailing;
+        let mut out = Vec::new();
+        let mut i = start;
+        while i < end {
+            out.push(self.arg_scalar(i)?);
+            i += 1;
+        }
+        Some(out)
+    }
+
+    /// Collect variadic string args; any non-string vararg aborts the call.
+    pub fn vararg_strings(&mut self, start: LInt, trailing: LInt) -> Option<Vec<String>> {
+        let end = self.size - trailing;
+        let mut out = Vec::new();
+        let mut i = start;
+        while i < end {
+            out.push(self.arg_string(i)?);
+            i += 1;
+        }
+        Some(out)
+    }
+
     pub fn arg_bool(&mut self, index: LInt) -> Option<bool> {
         self.arg_int(index).map(|n| n != 0)
     }
@@ -471,6 +514,28 @@ unsafe fn read_scalar_array(vm: &mut BoyiaVM, value: *const BoyiaValue) -> Optio
         items.push(boyia_value_to_scalar(vm, prop as *const BoyiaValue)?);
     }
     Some(items)
+}
+
+unsafe fn read_string_array(value: *const BoyiaValue) -> Option<Vec<String>> {
+    if value.is_null() || (*value).mValueType != ValueType::BY_CLASS {
+        return None;
+    }
+    let fun = (*value).mValue.mObj.mPtr as *const BoyiaFunction;
+    if fun.is_null() || (*fun).mParams.is_null() {
+        return Some(Vec::new());
+    }
+    let mut out = Vec::with_capacity((*fun).mParamSize as usize);
+    for i in 0..(*fun).mParamSize {
+        let prop = (*fun).mParams.add(i as usize);
+        if matches!(
+            (*prop).mValueType,
+            ValueType::BY_NAV_FUNC | ValueType::BY_FUNC | ValueType::BY_PROP_FUNC
+        ) {
+            continue;
+        }
+        out.push(value_to_string(prop as *const BoyiaValue)?);
+    }
+    Some(out)
 }
 
 unsafe fn read_scalar_map(
