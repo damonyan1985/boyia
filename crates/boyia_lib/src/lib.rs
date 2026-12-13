@@ -104,7 +104,7 @@ fn resolve_require_path(base: &str, rel: &str) -> String {
     normalize_path_key(&joined.to_string_lossy())
 }
 
-/// Compile-time `require("...")` (registered in the runtime compile-function table).
+/// Compile-time `use("...")` (registered in the runtime compile-function table).
 /// Resolves the path against the current script base and enqueues it into `pending_requires`;
 /// the dependency is compiled later via post-order DFS, not compiled or executed at the call site.
 pub unsafe fn require_file_compile(args: &CompileArgs) -> CompileArg {
@@ -118,7 +118,7 @@ pub unsafe fn require_file_compile(args: &CompileArgs) -> CompileArg {
         return CompileArg::Void;
     }
     let Some(require_rel) = args.str(0) else {
-        eprintln!("require: expected a string literal path");
+        eprintln!("use: expected a string literal path");
         return CompileArg::Void;
     };
     if require_rel.is_empty() {
@@ -131,7 +131,7 @@ pub unsafe fn require_file_compile(args: &CompileArgs) -> CompileArg {
 }
 
 /// `BoyiaLib.cpp` `requireFile` — native name `BY_Require` in C++ `initNativeFunction`.
-/// Runtime fallback for dynamic `require(expr)`; literal `require("...")` is handled at compile time.
+/// Runtime fallback for dynamic `require(expr)`; literal `use("...")` is handled at compile time.
 pub unsafe fn require_file(vm: &mut BoyiaVM) -> OpHandleResult {
     println!("call require_file");
     let rt = get_runtime_from_vm(vm);

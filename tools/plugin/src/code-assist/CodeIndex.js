@@ -320,6 +320,7 @@ const RESERVED_SYMBOLS = new Set([
   'var',
   'while',
   'new',
+  'use',
   'require',
 ]);
 

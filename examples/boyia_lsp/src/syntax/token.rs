@@ -2,7 +2,7 @@ use super::span::Span;
 
 pub const BOYIA_KEYWORDS: &[&str] = &[
     "var", "fun", "class", "extends", "prop", "async", "await", "return", "if", "elif", "else",
-    "do", "while", "for", "break", "require", "new", "null",
+    "do", "while", "for", "break", "use", "require", "new", "null",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

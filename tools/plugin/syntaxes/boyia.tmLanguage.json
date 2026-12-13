@@ -65,7 +65,7 @@
       ]
     },
     "keyword": {
-      "match": "\\b(?:class|fun|prop|var|extends|this|super|async|await|for|break|null|new|require)\\b",
+      "match": "\\b(?:class|fun|prop|var|extends|this|super|async|await|for|break|null|new|use|require)\\b",
       "name": "keyword.letter.boyia"
     },
     "keyword-control": {

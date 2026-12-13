@@ -53,7 +53,7 @@ script=script/main.boyia
 
 成功时终端会打印 `Boyia CLI: <脚本绝对路径>`，随后输出脚本日志。
 
-**编译与执行：** CLI 先 `compile_file` 编译入口及全部 `require` 依赖（仅生成字节码），再 `run_exe_file` 执行；字面量 `require("./x.boyia")` 在编译期解析并入队，依赖模块按后序顺序先于入口执行。详见 [开发文档 §5](tools/docs/boyia_language_development.md#5-require-与模块加载)。
+**编译与执行：** CLI 先 `compile_file` 编译入口及全部 `use` 依赖（仅生成字节码），再 `run_exe_file` 执行；字面量 `use("./x.boyia")` 在编译期解析并入队，依赖模块按后序顺序先于入口执行。详见 [开发文档 §5](tools/docs/boyia_language_development.md#5-use-与模块加载)。
 
 ### 调试选项
 
@@ -76,7 +76,7 @@ $env:BOYIA_INIT_MINIMAL="1"; cargo run -p boyia_cli
 将 `examples/boyia_cli/script/main.boyia` 暂时替换为：
 
 ```boyia
-require("./util/util.boyia");
+use("./util/util.boyia");
 
 class Hello {
     prop fun run() {
@@ -100,7 +100,7 @@ cargo run
 ### 2. 使用类、Map 与内置 Json
 
 ```boyia
-require("./util/util.boyia");
+use("./util/util.boyia");
 
 class Demo {
     prop fun run() {
@@ -141,13 +141,13 @@ File.read("vm_test.json", fun(res) {
 
 ### 4. 模块引用
 
-脚本可通过 `require` 加载其它 `.boyia` 文件：
+脚本可通过 `use` 加载其它 `.boyia` 文件：
 
 ```boyia
-require("./util/util.boyia");
+use("./util/util.boyia");
 ```
 
-- **字面量路径**（`require("./x.boyia")`）：编译期解析并入队，与入口一并编译；执行时依赖模块的全局代码先于入口运行。
+- **字面量路径**（`use("./x.boyia")`）：编译期解析并入队，与入口一并编译；执行时依赖模块的全局代码先于入口运行。
 - **动态路径**（`require(path)`）：运行时再编译并立即执行新模块的顶层代码。
 
 路径相对于**当前被编译脚本文件**所在目录解析（与 `File.read` 使用的进程 cwd 不同）。
@@ -172,9 +172,9 @@ Runtime 启动时还会自动注册：`String`、`Map`、`Array`、`MicroTask`�
 boyia/
 ├── crates/
 │   ├── boyia_vm/          # 虚拟机、编译与执行（含 CompileFunction / CompileArg）
-│   ├── boyia_runtime/   # Runtime、native 表、compile 表、编译流水线（DFS require）
+│   ├── boyia_runtime/   # Runtime、native 表、compile 表、编译流水线（DFS use）
 │   ├── boyia_builtins/  # 核心内置类（String/Map/Array/MicroTask）
-│   ├── boyia_lib/       # 通用 native 与编译期函数（new、BY_Log、require）
+│   ├── boyia_lib/       # 通用 native 与编译期函数（new、BY_Log、require、use）
 │   └── ...
 ├── examples/
 │   ├── boyia_cli/       # ★ 推荐入口：运行脚本 + CLI 内置类
@@ -198,7 +198,7 @@ boyia/
 - **CLI 内置类**：在 `examples/boyia_cli/src/builtins/` 用 `#[boyia_class]`、`#[boyia_async_builtin]`、`#[boyia_sync_builtin]` 声明；带实例状态时在 struct 上加 `#[boyia_native_object]`，并加入 `builtins/mod.rs` 的 `DEFAULT_BUILTINS`。
 - **动态库插件**：独立 `cdylib` + `boyia_plugin_sdk`，运行时放入 `examples/boyia_cli/plugins/` 并设置 `BOYIA_ENABLE_DYLIB_BUILTINS=1`。详见 [Boyia 插件文档](tools/docs/boyia_plugin.md)（示例：`examples/boyia_plugins/boyia_zip_plugin`）。
 - **通用 native 函数**：参考 `crates/boyia_lib`，在 `init_native_function` 中注册；有返回值时需 `set_native_result` / `set_int_result` 写入 `reg0`。
-- **编译期函数**：`CompileFunction` + `CompileArg` 返回值，在 `init_compile_function` 注册；可用于常量折叠或编译期副作用（如字面量 `require`）。见开发文档 §7.2。
+- **编译期函数**：`CompileFunction` + `CompileArg` 返回值，在 `init_compile_function` 注册；可用于常量折叠或编译期副作用（如字面量 `use`）。见开发文档 §7.2。
 - **JSON 转换辅助**：`examples/boyia_plugin_sdk/src/runner/builtin_json.rs`（与 CLI 共用 SDK）。
 
 详细步骤、宏约束与异步返回约定见开发文档。
@@ -218,7 +218,7 @@ cargo run -p boyia_lsp
 
 ## 文档
 
-- [Boyia 语言开发文档](tools/docs/boyia_language_development.md) — 语法、`class`/`prop`/`async`、CLI 运行方式、`require` 编译/执行两阶段、CompileFunction、Builtins 编写、`Json` 与 `async/await` 示例
+- [Boyia 语言开发文档](tools/docs/boyia_language_development.md) — 语法、`class`/`prop`/`async`、CLI 运行方式、`use` 编译/执行两阶段、CompileFunction、Builtins 编写、`Json` 与 `async/await` 示例
 - [Boyia 动态库 Builtin 插件](tools/docs/boyia_plugin.md) — cdylib 插件、环境变量、Zip 示例与测试
 - [Builtin Native 对象映射](tools/docs/builtin_struct_fields_mapping.md) — `#[boyia_native_object]`、`nativePtr` 与带实例状态的 builtin 类
 
@@ -227,4 +227,4 @@ cargo run -p boyia_lsp
 1. 支持 Rust 原生扩展：Builtins 类、Native 函数与编译期 CompileFunction 均可接入。
 2. 支持面向对象：`class`、继承、`prop` 属性与方法。
 3. 支持异步：`async/await` + 线程池异步 Builtins（File / Https / Json 等；Zip 见插件文档）。
-4. 多文件模块：`require` 编译期依赖图（后序 DFS）+ 编译/执行分离。
+4. 多文件模块：`use` 编译期依赖图（后序 DFS）+ 编译/执行分离。

@@ -496,7 +496,7 @@ impl<'a> Parser<'a> {
                     self.skip_anonymous_function();
                     continue;
                 }
-                if self.current().is_ident() && self.current().lexeme == "require" {
+                if self.current().is_ident() && self.current().lexeme == "use" {
                     if let Some(req) = self.try_parse_require() {
                         requires.push(req);
                         continue;
@@ -532,7 +532,7 @@ impl<'a> Parser<'a> {
 
     fn try_parse_require(&mut self) -> Option<RequireCall> {
         let start = self.current_span();
-        if self.current().lexeme != "require" {
+        if self.current().lexeme != "use" {
             return None;
         }
         self.advance();
@@ -546,7 +546,7 @@ impl<'a> Parser<'a> {
             self.advance();
             path
         } else {
-            self.error("string path expected in require()", self.current_span());
+            self.error("string path expected in use()", self.current_span());
             String::new()
         };
         let _ = self.match_token(TokenKind::RParen);
@@ -762,7 +762,7 @@ mod tests {
 
     #[test]
     fn parse_sample_class_and_require() {
-        let src = r#"require("./util.boyia");
+        let src = r#"use("./util.boyia");
 
 class Printer {
     fun say(msg) {

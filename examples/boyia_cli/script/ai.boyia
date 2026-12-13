@@ -1,4 +1,4 @@
-require("./util/util.boyia");
+use("./util/util.boyia");
 
 class TensorTest {
     fun testTensor123() {

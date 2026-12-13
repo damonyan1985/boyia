@@ -27,7 +27,7 @@ const KEYWORDS = [
 ];
 
 /** @type {string[]} */
-const GLOBALS = ['new', 'require'];
+const GLOBALS = ['new', 'use', 'require'];
 
 /**
  * Legacy single-character triggers → keyword candidates.
@@ -72,7 +72,8 @@ const KEYWORD_DOC = {
   var: '声明变量。',
   while: '`while` 循环。',
   new: '创建实例，如 `new(ClassName)`。',
-  require: '加载并执行另一个 `.boyia` 脚本模块。',
+  use: '编译期加载并执行另一个 `.boyia` 脚本模块（字面量路径）。',
+  require: '运行时按变量路径加载并执行 `.boyia` 脚本模块。',
 };
 
 module.exports = {

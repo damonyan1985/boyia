@@ -1,5 +1,5 @@
-require("./util/util.boyia");
-require("./ai.boyia");
+use("./util/util.boyia");
+use("./ai.boyia");
 
 class Printer {
     fun say(msg) {

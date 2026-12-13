@@ -137,13 +137,13 @@ class CodeAssist {
   }
 
   /**
-   * Parse all `require("...")` / `require('...')` calls in a document.
+   * Parse all `use("...")` / `use('...')` calls in a document.
    * @param {string} text
    * @returns {{ path: string, literalStart: number, literalEnd: number }[]}
    */
   static parseRequireCalls(text) {
     const out = [];
-    const re = /\brequire\s*\(\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\s*\)/g;
+    const re = /\b(?:use|require)\s*\(\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\s*\)/g;
     let m;
     while ((m = re.exec(text)) !== null) {
       const quoted = m[1] || '';
@@ -834,7 +834,7 @@ class CodeAssist {
       const item = new vscode.CompletionItem(name, vscode.CompletionItemKind.Class);
       item.insertText = name;
       if (info.fromRequire) {
-        item.detail = `类 · require ${info.fromRequire}`;
+        item.detail = `类 · use ${info.fromRequire}`;
       } else {
         item.detail = '类';
       }

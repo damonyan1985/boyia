@@ -176,7 +176,7 @@ impl BoyiaRuntime {
 
     /// Register compile-time functions (resolved while compiling, before native dispatch).
     fn init_compile_function(&mut self) {
-        self.append_compile_native("require", boyia_lib::require_file_compile as CompileFunction);
+        self.append_compile_native("use", boyia_lib::require_file_compile as CompileFunction);
         self.append_compile_native_sentinel();
     }
 
@@ -215,7 +215,7 @@ impl BoyiaRuntime {
     }
 
     /// Compile script source into the VM (`BoyiaCompileInfo::compile` / `CompileCode`).
-    /// Compile-time `require` is resolved via a post-order DFS: dependencies compile before the
+    /// Compile-time `use` is resolved via a post-order DFS: dependencies compile before the
     /// entry, and a module's own dependencies compile before it (children-first execution order).
     pub fn compile(&mut self, script: &str) {
         let BoyiaRuntime {
