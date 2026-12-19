@@ -290,8 +290,8 @@ struct FileBuiltins;
 
 #[boyia_class(name = "File", registrar = builtin_file_class)]
 impl FileBuiltins {
-    #[boyia_async_builtin(method = "read")]
-    fn file_read(path: String) -> AsyncBuiltinResult {
+    #[boyia_builtin_method(method = "read")]
+    async fn file_read(path: String) -> AsyncBuiltinResult {
         match std::fs::read_to_string(&path) {
             Ok(text) => AsyncBuiltinResult::Ok { data: Some(text) },
             Err(err) => AsyncBuiltinResult::Fail {
@@ -300,7 +300,7 @@ impl FileBuiltins {
         }
     }
 
-    #[boyia_sync_builtin(method = "isAbsolute")]
+    #[boyia_builtin_method(method = "isAbsolute")]
     fn file_is_absolute(path: String) -> bool {
         std::path::Path::new(&path).is_absolute()
     }
@@ -310,8 +310,9 @@ impl FileBuiltins {
 属性说明：
 
 - `#[boyia_class(name = "ClassName", registrar = builtin_xxx_class)]`：挂在 `impl` 上，生成全局类注册函数。
-- `#[boyia_async_builtin(method = "...")]`：异步方法，最后一个脚本参数为 callback。VM native 符号默认为 `{Rust 方法名}_native`（可用 `native = ...` 覆盖）。callback 须写在类方法中（见 [3.5](#35-匿名函数fun)）。
-- `#[boyia_sync_builtin(method = "...")]`：同步方法，直接在 VM 线程执行并写回结果。native 符号规则同上。
+- `#[boyia_builtin_method(method = "...")]`：统一的 builtin 方法属性，**用 `async fn` / `fn` 区分异步与同步**。
+  - `async fn`：异步方法，最后一个脚本参数为 callback。VM native 符号默认为 `{Rust 方法名}_native`（可用 `native = ...` 覆盖）。callback 须写在类方法中（见 [3.5](#35-匿名函数fun)）。
+  - `fn`：同步方法，直接在 VM 线程执行并写回结果。native 符号规则同上。
   - 若 Rust 返回**非空元组**（如 `(u16, String)`），脚本侧**最后一个参数必须是 callback**；宏自动捕获 callback 并用元组各字段作为 callback 参数调用，Rust work 函数**不要**声明 callback 参数。匿名 callback 须写在类方法中（见 [3.5 匿名函数](#35-匿名函数fun)）。
 - `#[optional(default = "...")]`：可选参数，**目前仅支持 `String` 类型**（如 Tensor 的 `dtype` 默认 `"float32"`）。省略时由宏注入默认值，且不占用 VM 参数槽位。
 
@@ -529,7 +530,7 @@ pub struct ConfigBuiltins {
 
 #[boyia_class(name = "Config", registrar = builtin_config_class)]
 impl ConfigBuiltins {
-    #[boyia_sync_builtin(method = "setTimeout")]
+    #[boyia_builtin_method(method = "setTimeout")]
     fn set_timeout(&mut self, ms: u64) {
         self.timeout_ms = ms;
     }

@@ -91,13 +91,13 @@ struct HttpsBuiltins;
 
 #[boyia_class(name = "Https", registrar = builtin_https_class)]
 impl HttpsBuiltins {
-    #[boyia_async_builtin(method = "load")]
-    fn https_load(url: String) -> AsyncBuiltinResult {
+    #[boyia_builtin_method(method = "load")]
+    async fn https_load(url: String) -> AsyncBuiltinResult {
         https_result(&url, None)
     }
 
-    #[boyia_async_builtin(method = "request", before = log_https_result)]
-    fn https_request(url: String, params: String) -> AsyncBuiltinResult {
+    #[boyia_builtin_method(method = "request", before = log_https_result)]
+    async fn https_request(url: String, params: String) -> AsyncBuiltinResult {
         https_result(&url, Some(params.as_str()))
     }
 }

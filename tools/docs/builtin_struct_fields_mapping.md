@@ -26,22 +26,22 @@ pub struct ConfigBuiltins {
 
 #[boyia_class(name = "Config", registrar = builtin_config_class)]
 impl ConfigBuiltins {
-    #[boyia_sync_builtin(method = "getDebug")]
+    #[boyia_builtin_method(method = "getDebug")]
     fn get_debug(&self) -> bool {
         self.debug
     }
 
-    #[boyia_sync_builtin(method = "setDebug")]
+    #[boyia_builtin_method(method = "setDebug")]
     fn set_debug(&mut self, value: bool) {
         self.debug = value;
     }
 
-    #[boyia_sync_builtin(method = "getTimeout")]
+    #[boyia_builtin_method(method = "getTimeout")]
     fn get_timeout(&self) -> u64 {
         self.timeout_ms * 2
     }
 
-    #[boyia_sync_builtin(method = "setTimeout")]
+    #[boyia_builtin_method(method = "setTimeout")]
     fn set_timeout(&mut self, ms: u64) {
         self.timeout_ms = ms;
     }
@@ -55,7 +55,7 @@ impl ConfigBuiltins {
 | `#[boyia_native_object]` | `struct ConfigBuiltins` | 注入 `__boyia_hdr`、实现 `NativePropTrait`，生成 `boyia_default()` |
 | `#[boyia_field_default = "..."]` | 字段上 | `Box` 首次分配时的字段初值 |
 | `#[boyia_class(name = "Config", registrar = ...)]` | `impl` 上 | 注册 Boyia 类与方法；**若存在带 `self` 的 sync 方法**，宏要求 struct 已实现 `NativePropTrait`（即已加 `#[boyia_native_object]`），并自动挂 `nativePtr`、走 `boyia_native_ref` / `boyia_native_mut` |
-| `#[boyia_sync_builtin(method = "...")]` | 方法上 | 把 Rust 方法映射为脚本可调用的同步 native 方法；native 符号默认 `{方法名}_native` |
+| `#[boyia_builtin_method(method = "...")]` | 方法上 | 把 Rust 方法映射为脚本可调用的 native 方法（`async fn` 为异步、`fn` 为同步）；native 符号默认 `{方法名}_native` |
 
 ### 1.1 `#[boyia_field_default]` 支持的字段类型
 
@@ -115,7 +115,7 @@ register_async_builtin_class(vm, gen_id, "Config", |class_body, ...| {
 注册完成后，VM 里存在全局类 **Config**：
 
 - **内部槽位**：`nativePtr`（`mParams[0]`，`BY_NAVCLASS`，初值 0）
-- **方法**（来自 `#[boyia_sync_builtin]`）：`getDebug`、`setDebug`、`getTimeout`、`setTimeout`
+- **方法**（来自 `#[boyia_builtin_method]`）：`getDebug`、`setDebug`、`getTimeout`、`setTimeout`
 
 Rust 字段（`debug`、`timeout_ms`）**不会**注册为脚本可访问的 Boyia 属性；脚本只能通过方法读写。
 
@@ -277,7 +277,7 @@ impl boyia_gc::NativePropTrait for ConfigBuiltins {
 ```rust
 #[boyia_class(name = "Config", registrar = builtin_config_class)]
 impl ConfigBuiltins {
-    #[boyia_sync_builtin(method = "setTimeout")]
+    #[boyia_builtin_method(method = "setTimeout")]
     fn set_timeout(&mut self, ms: u64) {
         self.timeout_ms = ms;
     }
@@ -285,7 +285,7 @@ impl ConfigBuiltins {
 }
 ```
 
-**宏在编译期对每个 `#[boyia_sync_builtin]` 方法：**
+**宏在编译期对每个带 `self` 的同步 `#[boyia_builtin_method]` 方法：**
 
 1. 识别 `&self` / `&mut self` / 无 self
 2. 若存在任意带 `self` 的方法：生成 `NativePropTrait` 编译期断言，并在 registrar 里通过 trait 约束调用 `attach_native_ptr_slot`
@@ -413,7 +413,7 @@ fn get_timeout_handler(site: &mut SyncCallSite<'_>) -> OpHandleResult {
 
 | 项 | 说明 |
 |----|------|
-| 带 `self` 的方法 | 仅 **sync**（`#[boyia_sync_builtin]`）；async 带 `self` 编译报错 |
+| 带 `self` 的方法 | 仅 **sync**（`#[boyia_builtin_method]` + 普通 `fn`）；`async fn` 带 `self` 编译报错 |
 | 字段类型 | `bool`、整数、浮点、`String` |
 | 状态位置 | Rust `Box`，非 VM `mParams` 属性镜像 |
 | 写回 | `&mut self` 直接改 `Box`，无 `boyia_store_to` |

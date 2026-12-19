@@ -47,7 +47,7 @@ struct PathPluginBuiltins;
 impl PathPluginBuiltins {
     /// Join any number of string path segments and normalize `.` / `..`;
     /// an absolute segment replaces everything before it.
-    #[boyia_sync_builtin(method = "join", varargs)]
+    #[boyia_builtin_method(method = "join", varargs)]
     fn path_join_builtin(parts: Vec<String>) -> String {
         parts
             .into_iter()
@@ -56,7 +56,7 @@ impl PathPluginBuiltins {
 
     /// Join any number of scalar path segments (strings / numbers) and normalize
     /// `.` / `..`; an absolute segment replaces everything before it.
-    #[boyia_sync_builtin(method = "joinAny", varargs)]
+    #[boyia_builtin_method(method = "joinAny", varargs)]
     fn path_join_any_builtin(parts: Vec<BoyiaScalar>) -> String {
         parts
             .into_iter()

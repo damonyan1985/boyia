@@ -400,7 +400,7 @@ impl Drop for WebSocketServerBuiltins {
 #[boyia_class(name = "WebSocketServer", registrar = builtin_websocket_server_class)]
 impl WebSocketServerBuiltins {
     /// Bind `host:port` and accept `ws://host:port/` clients on a background thread.
-    #[boyia_sync_builtin(method = "start")]
+    #[boyia_builtin_method(method = "start")]
     fn start(&mut self, host: String, port: u64) -> bool {
         if self.running {
             return false;
@@ -419,7 +419,7 @@ impl WebSocketServerBuiltins {
         true
     }
 
-    #[boyia_sync_builtin(method = "stop")]
+    #[boyia_builtin_method(method = "stop")]
     fn stop(&mut self) -> bool {
         if let Some(runtime) = self.runtime.as_ref() {
             runtime.set_on_receive_listener(None);
@@ -434,22 +434,22 @@ impl WebSocketServerBuiltins {
         true
     }
 
-    #[boyia_sync_builtin(method = "isRunning")]
+    #[boyia_builtin_method(method = "isRunning")]
     fn is_running(&self) -> bool {
         self.running
     }
 
-    #[boyia_sync_builtin(method = "getHost")]
+    #[boyia_builtin_method(method = "getHost")]
     fn get_host(&self) -> String {
         self.host.clone()
     }
 
-    #[boyia_sync_builtin(method = "getPort")]
+    #[boyia_builtin_method(method = "getPort")]
     fn get_port(&self) -> u64 {
         self.port
     }
 
-    #[boyia_sync_builtin(method = "clientCount")]
+    #[boyia_builtin_method(method = "clientCount")]
     fn client_count(&self) -> u64 {
         self.runtime
             .as_ref()
@@ -458,7 +458,7 @@ impl WebSocketServerBuiltins {
     }
 
     /// Block until a text frame is received; returns `(channel_id, peerPort, message)`.
-    #[boyia_sync_builtin(method = "receive")]
+    #[boyia_builtin_method(method = "receive")]
     fn receive(&self) -> (usize, u16, String) {
         let Some(runtime) = self.runtime.as_ref() else {
             return (0, 0, String::new());
@@ -467,7 +467,7 @@ impl WebSocketServerBuiltins {
     }
 
     /// Register a persistent callback: `(channel_id, peerPort, message)`.
-    #[boyia_sync_builtin(method = "onReceive", callback = "persistent")]
+    #[boyia_builtin_method(method = "onReceive", callback = "persistent")]
     fn on_receive(&mut self) -> (usize, u16, String) {
         let Some(runtime) = self.runtime.as_ref() else {
             return (0, 0, String::new());
@@ -479,7 +479,7 @@ impl WebSocketServerBuiltins {
         (0, 0, String::new())
     }
 
-    #[boyia_sync_builtin(method = "offReceive")]
+    #[boyia_builtin_method(method = "offReceive")]
     fn off_receive(&mut self) -> bool {
         if let Some(runtime) = self.runtime.as_ref() {
             runtime.set_on_receive_listener(None);
@@ -489,7 +489,7 @@ impl WebSocketServerBuiltins {
     }
 
     /// Persistent callback: `(channel_id, peerPort, closeCode, reason)`.
-    #[boyia_sync_builtin(method = "onClose", callback = "persistent")]
+    #[boyia_builtin_method(method = "onClose", callback = "persistent")]
     fn on_close(&mut self) -> (usize, u16, u16, String) {
         let Some(runtime) = self.runtime.as_ref() else {
             return (0, 0, 0, String::new());
@@ -501,7 +501,7 @@ impl WebSocketServerBuiltins {
         (0, 0, 0, String::new())
     }
 
-    #[boyia_sync_builtin(method = "offClose")]
+    #[boyia_builtin_method(method = "offClose")]
     fn off_close(&mut self) -> bool {
         if let Some(runtime) = self.runtime.as_ref() {
             runtime.set_on_close_listener(None);
@@ -511,7 +511,7 @@ impl WebSocketServerBuiltins {
     }
 
     /// Send a text frame to the connection identified by `channel_id`.
-    #[boyia_sync_builtin(method = "send")]
+    #[boyia_builtin_method(method = "send")]
     fn send(&self, channel_id: usize, message: String) -> bool {
         let Some(runtime) = self.runtime.as_ref() else {
             return false;
@@ -520,7 +520,7 @@ impl WebSocketServerBuiltins {
     }
 
     /// Broadcast a text frame to every connected client.
-    #[boyia_sync_builtin(method = "broadcast")]
+    #[boyia_builtin_method(method = "broadcast")]
     fn broadcast(&self, message: String) -> bool {
         let Some(runtime) = self.runtime.as_ref() else {
             return false;

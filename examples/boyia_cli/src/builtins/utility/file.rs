@@ -195,92 +195,92 @@ struct FileBuiltins;
 
 #[boyia_class(name = "File", registrar = builtin_file_class)]
 impl FileBuiltins {
-    #[boyia_async_builtin(method = "read")]
-    fn file_read(path: String) -> AsyncBuiltinResult {
+    #[boyia_builtin_method(method = "read")]
+    async fn file_read(path: String) -> AsyncBuiltinResult {
         file_read_async(&path)
     }
 
-    #[boyia_sync_builtin(method = "readSync")]
+    #[boyia_builtin_method(method = "readSync")]
     fn file_read_sync_builtin(path: String) -> Option<String> {
         file_read_sync(&path)
     }
 
-    #[boyia_async_builtin(method = "write")]
-    fn file_write(path: String, content: String) -> AsyncBuiltinResult {
+    #[boyia_builtin_method(method = "write")]
+    async fn file_write(path: String, content: String) -> AsyncBuiltinResult {
         file_write_async(&path, &content)
     }
 
-    #[boyia_sync_builtin(method = "writeSync")]
+    #[boyia_builtin_method(method = "writeSync")]
     fn file_write_sync_builtin(path: String, content: String) -> bool {
         file_write_sync(&path, &content)
     }
 
-    #[boyia_async_builtin(method = "createDirs")]
-    fn file_create_dirs(path: String) -> AsyncBuiltinResult {
+    #[boyia_builtin_method(method = "createDirs")]
+    async fn file_create_dirs(path: String) -> AsyncBuiltinResult {
         file_create_dirs_async(&path)
     }
 
-    #[boyia_sync_builtin(method = "createDirsSync")]
+    #[boyia_builtin_method(method = "createDirsSync")]
     fn file_create_dirs_sync_builtin(path: String) -> bool {
         file_create_dirs_sync(&path)
     }
 
-    #[boyia_async_builtin(method = "create")]
-    fn file_create(path: String) -> AsyncBuiltinResult {
+    #[boyia_builtin_method(method = "create")]
+    async fn file_create(path: String) -> AsyncBuiltinResult {
         file_create_async(&path)
     }
 
-    #[boyia_sync_builtin(method = "createSync")]
+    #[boyia_builtin_method(method = "createSync")]
     fn file_create_sync_builtin(path: String) -> bool {
         file_create_sync(&path)
     }
 
-    #[boyia_async_builtin(method = "delete")]
-    fn file_delete(path: String) -> AsyncBuiltinResult {
+    #[boyia_builtin_method(method = "delete")]
+    async fn file_delete(path: String) -> AsyncBuiltinResult {
         file_delete_async(&path)
     }
 
-    #[boyia_sync_builtin(method = "deleteSync")]
+    #[boyia_builtin_method(method = "deleteSync")]
     fn file_delete_sync_builtin(path: String) -> bool {
         file_delete_sync(&path)
     }
 
-    #[boyia_async_builtin(method = "exists")]
-    fn file_exists(path: String) -> AsyncBuiltinResult {
+    #[boyia_builtin_method(method = "exists")]
+    async fn file_exists(path: String) -> AsyncBuiltinResult {
         file_exists_async(&path)
     }
 
-    #[boyia_sync_builtin(method = "existsSync")]
+    #[boyia_builtin_method(method = "existsSync")]
     fn file_exists_sync_builtin(path: String) -> Option<String> {
         file_exists_sync(&path)
     }
 
-    #[boyia_sync_builtin(method = "isAbsolute")]
+    #[boyia_builtin_method(method = "isAbsolute")]
     fn file_is_absolute(path: String) -> bool {
         Path::new(&path).is_absolute()
     }
 
-    #[boyia_sync_builtin(method = "join")]
+    #[boyia_builtin_method(method = "join")]
     fn file_join(base: String, rel: String) -> String {
         path_join(&base, &rel)
     }
 
-    #[boyia_sync_builtin(method = "resolve")]
+    #[boyia_builtin_method(method = "resolve")]
     fn file_resolve(base: String, rel: String) -> String {
         path_resolve(&base, &rel)
     }
 
-    #[boyia_sync_builtin(method = "dirname")]
+    #[boyia_builtin_method(method = "dirname")]
     fn file_dirname(path: String) -> String {
         path_dirname(&path)
     }
 
-    #[boyia_sync_builtin(method = "basename")]
+    #[boyia_builtin_method(method = "basename")]
     fn file_basename(path: String) -> String {
         path_basename(&path)
     }
 
-    #[boyia_sync_builtin(method = "normalize")]
+    #[boyia_builtin_method(method = "normalize")]
     fn file_normalize(path: String) -> String {
         path_normalize(&path)
     }

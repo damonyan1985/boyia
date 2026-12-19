@@ -209,8 +209,8 @@ struct ZipBuiltins;
 
 #[boyia_class(name = "Zip", registrar = builtin_zip_class)]
 impl ZipBuiltins {
-    #[boyia_async_builtin(method = "compress")]
-    fn zip_compress(
+    #[boyia_builtin_method(method = "compress")]
+    async fn zip_compress(
         src: String,
         dest: String,
         #[optional(default = "")]
@@ -219,8 +219,8 @@ impl ZipBuiltins {
         run_compress(PathBuf::from(src), PathBuf::from(dest), password)
     }
 
-    #[boyia_async_builtin(method = "extract")]
-    fn zip_extract(
+    #[boyia_builtin_method(method = "extract")]
+    async fn zip_extract(
         src: String,
         dest: String,
         #[optional(default = "")]

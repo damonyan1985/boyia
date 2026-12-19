@@ -25,7 +25,7 @@ struct TimerBuiltins;
 impl TimerBuiltins {
     /// `setTimeout(ms, callback)` — fires `callback` once after `ms` milliseconds.
     /// Returns the timer id, which can be passed to `clearTimeout`.
-    #[boyia_sync_builtin(method = "setTimeout", callback = "owned")]
+    #[boyia_builtin_method(method = "setTimeout", callback = "owned")]
     fn set_timeout(ctx: BuiltinCtx, ms: usize, callback: ScriptCallback) -> usize {
         TimerScheduler::global().schedule(ms as u64, Box::new(move |outcome| {
             let _ = ctx.post_runtime_task(move |runtime| {
@@ -50,13 +50,13 @@ impl TimerBuiltins {
     }
 
     /// `clearTimeout(id)` — returns 1 when a pending timer was cancelled, 0 otherwise.
-    #[boyia_sync_builtin(method = "clearTimeout")]
+    #[boyia_builtin_method(method = "clearTimeout")]
     fn clear_timeout(id: usize) -> bool {
         TimerScheduler::global().cancel(id)
     }
 
     /// `now()` — current wall-clock time in milliseconds since the Unix epoch.
-    #[boyia_sync_builtin(method = "now")]
+    #[boyia_builtin_method(method = "now")]
     fn now() -> usize {
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

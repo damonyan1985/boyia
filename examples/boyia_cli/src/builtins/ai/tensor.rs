@@ -435,7 +435,7 @@ struct TensorBuiltins;
 
 #[boyia_class(name = "Tensor", registrar = builtin_tensor_class)]
 impl TensorBuiltins {
-    #[boyia_sync_builtin(method = "empty")]
+    #[boyia_builtin_method(method = "empty")]
     fn tensor_empty(
         shape: Vec<usize>,
         #[optional(default = "float32")]
@@ -449,7 +449,7 @@ impl TensorBuiltins {
             .unwrap_or(TENSOR_HANDLE_INVALID)
     }
 
-    #[boyia_sync_builtin(method = "zeros")]
+    #[boyia_builtin_method(method = "zeros")]
     fn tensor_zeros(
         shape: Vec<usize>,
         #[optional(default = "float32")]
@@ -463,7 +463,7 @@ impl TensorBuiltins {
             .unwrap_or(TENSOR_HANDLE_INVALID)
     }
 
-    #[boyia_sync_builtin(method = "ones")]
+    #[boyia_builtin_method(method = "ones")]
     fn tensor_ones(
         shape: Vec<usize>,
         #[optional(default = "float32")]
@@ -477,7 +477,7 @@ impl TensorBuiltins {
             .unwrap_or(TENSOR_HANDLE_INVALID)
     }
 
-    #[boyia_sync_builtin(method = "full")]
+    #[boyia_builtin_method(method = "full")]
     fn tensor_full(
         shape: Vec<usize>,
         fill_value: f64,
@@ -493,7 +493,7 @@ impl TensorBuiltins {
     }
 
     /// `torch.tensor(data)` — `data` is `Vec<NestedVec>` (`[1,2,3]` or `[[1,2],[3,4]]`).
-    #[boyia_sync_builtin(method = "tensor")]
+    #[boyia_builtin_method(method = "tensor")]
     fn tensor_tensor(
         data: Vec<NestedVec>,
         #[optional(default = "float32")]
@@ -507,7 +507,7 @@ impl TensorBuiltins {
             .unwrap_or(TENSOR_HANDLE_INVALID)
     }
 
-    #[boyia_sync_builtin(method = "arange")]
+    #[boyia_builtin_method(method = "arange")]
     fn tensor_arange(
         end: i64,
         #[optional(default = "float32")]
@@ -521,7 +521,7 @@ impl TensorBuiltins {
             .unwrap_or(TENSOR_HANDLE_INVALID)
     }
 
-    #[boyia_sync_builtin(method = "arangeStartEnd")]
+    #[boyia_builtin_method(method = "arangeStartEnd")]
     fn tensor_arange_start_end(
         start: i64,
         end: i64,
@@ -536,7 +536,7 @@ impl TensorBuiltins {
             .unwrap_or(TENSOR_HANDLE_INVALID)
     }
 
-    #[boyia_sync_builtin(method = "arangeStartEndStep")]
+    #[boyia_builtin_method(method = "arangeStartEndStep")]
     fn tensor_arange_start_end_step(
         start: i64,
         end: i64,
@@ -552,7 +552,7 @@ impl TensorBuiltins {
             .unwrap_or(TENSOR_HANDLE_INVALID)
     }
 
-    #[boyia_sync_builtin(method = "randn")]
+    #[boyia_builtin_method(method = "randn")]
     fn tensor_randn(
         shape: Vec<usize>,
         #[optional(default = "float32")]
@@ -566,14 +566,14 @@ impl TensorBuiltins {
             .unwrap_or(TENSOR_HANDLE_INVALID)
     }
 
-    #[boyia_sync_builtin(method = "shape")]
+    #[boyia_builtin_method(method = "shape")]
     fn tensor_shape(id: i64) -> Option<Vec<usize>> {
         let id = parse_handle(id)?;
         let reg = registry().lock().ok()?;
         reg.get(id).map(|t| t.shape.clone())
     }
 
-    #[boyia_sync_builtin(method = "toString")]
+    #[boyia_builtin_method(method = "toString")]
     fn tensor_to_string(id: i64) -> String {
         let Some(id) = parse_handle(id) else {
             return String::new();
@@ -586,7 +586,7 @@ impl TensorBuiltins {
             .unwrap_or_default()
     }
 
-    #[boyia_sync_builtin(method = "destroy")]
+    #[boyia_builtin_method(method = "destroy")]
     fn tensor_destroy(id: i64) -> bool {
         parse_handle(id)
             .map(destroy_tensor)

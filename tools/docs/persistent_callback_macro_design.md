@@ -14,7 +14,7 @@
 
 当前已支持：
 
-- `#[boyia_sync_builtin(method = "...", callback = "persistent")]`
+- `#[boyia_builtin_method(method = "...", callback = "persistent")]`
 - sync handler 自动捕获 callback（脚本最后一个参数）。
 
 但业务层仍有重复样板：
@@ -30,7 +30,7 @@
 
 ## 2. 关键约束
 
-1. 仅靠 `#[boyia_sync_builtin(...)]`（方法级属性）**无法直接安全修改 struct 字段**。  
+1. 仅靠 `#[boyia_builtin_method(...)]`（方法级属性）**无法直接安全修改 struct 字段**。  
    `#[boyia_class]` 处理的是 `impl` AST，不直接控制 `#[boyia_native_object]` 的字段定义。
 
 2. 要自动注入隐藏字段，需要 struct 级声明给宏一个“映射源”。
@@ -59,7 +59,7 @@ pub struct WebSocketServerBuiltins { ... }
 保留：
 
 ```rust
-#[boyia_sync_builtin(method = "onReceive", callback = "persistent")]
+#[boyia_builtin_method(method = "onReceive", callback = "persistent")]
 ```
 
 语义增强：
@@ -118,7 +118,7 @@ server.onReceive(fun(port, msg) {
 当同时满足：
 
 - `#[boyia_native_object(persistent_callbacks = ["onReceive"])]`
-- `#[boyia_sync_builtin(method = "onReceive", callback = "persistent")]`
+- `#[boyia_builtin_method(method = "onReceive", callback = "persistent")]`
 
 宏应自动生成：
 
@@ -216,7 +216,7 @@ pub struct WebSocketServerBuiltins {
 ```rust
 #[boyia_class(name = "WebSocketServer", registrar = builtin_websocket_server_class)]
 impl WebSocketServerBuiltins {
-    #[boyia_sync_builtin(method = "onReceive", callback = "persistent")]
+    #[boyia_builtin_method(method = "onReceive", callback = "persistent")]
     fn on_receive(&mut self) -> (u16, String) {
         // 元组仅作为 callback 参数签名声明：fun(port, msg) { ... }
         // 不作为同步返回值回传给脚本（persistent 模式由宏包装）。
@@ -309,7 +309,7 @@ match incoming {
 建议报错格式：
 
 ```text
-`#[boyia_sync_builtin(method = "onReceive", callback = "persistent")]` requires
+`#[boyia_builtin_method(method = "onReceive", callback = "persistent")]` requires
 `onReceive` to be declared in `#[boyia_native_object(persistent_callbacks = [...])]`
 ```
 

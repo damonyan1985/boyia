@@ -31,8 +31,10 @@ class PluginSmoke {
             BY_Log("timer fired after " + elapsed + "ms");
         });
 
+        startMs = TimerPlugin.now();
         var cancelledId = TimerPlugin.setTimeout(50, fun() {
-            BY_Log("timer should NOT fire (clearTimeout)");
+            var elapsed = TimerPlugin.now() - startMs;
+            BY_Log("timer should NOT fire (clearTimeout) " + elapsed + "ms");
         });
         
 

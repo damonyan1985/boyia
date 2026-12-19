@@ -1,5 +1,6 @@
 //! `#[boyia_class]` — compile-time class registrar with unrolled `attach_method` calls.
-//! Child fns use `#[boyia_async_builtin]` or `#[boyia_sync_builtin]` (parsed by this macro).
+//! Child fns use `#[boyia_builtin_method]` (parsed by this macro): `async fn` = async builtin,
+//! plain `fn` = sync builtin.
 //! `#[boyia_native_object]` stores instance state in `nativePtr` + `Box`.
 
 use proc_macro::TokenStream;
@@ -63,12 +64,6 @@ enum SelfArg {
     Mut,
 }
 
-struct AsyncMethodConfig {
-    native: Option<syn::Ident>,
-    method: LitStr,
-    before: Option<syn::Path>,
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SyncCallbackMode {
     None,
@@ -78,21 +73,40 @@ enum SyncCallbackMode {
     Owned,
 }
 
-struct SyncMethodConfig {
+/// Single config for `#[boyia_builtin_method]`. The flavor comes from the fn signature:
+/// `async fn` -> async builtin (worker thread, VM-thread callback), plain `fn` -> sync builtin.
+/// Keys that only apply to one flavor are rejected for the other by [validate_builtin_config].
+struct BuiltinMethodConfig {
     native: Option<syn::Ident>,
     method: LitStr,
+    /// Async only: runs on the VM thread right before the callback fires.
+    before: Option<syn::Path>,
+    /// Sync only: `persistent` keeps the callback on the native object; `owned` hands it to the work fn.
     callback: SyncCallbackMode,
+    /// Sync only: trailing `Vec<BoyiaScalar>` / `Vec<String>` sink for variadic script args.
     varargs: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BuiltinFlavor {
+    Async,
+    Sync,
+}
+
+impl BuiltinFlavor {
+    /// `async fn` = async builtin; plain `fn` = sync builtin.
+    fn of(func: &ItemFn) -> Self {
+        if func.sig.asyncness.is_some() {
+            BuiltinFlavor::Async
+        } else {
+            BuiltinFlavor::Sync
+        }
+    }
 }
 
 #[derive(Default)]
 struct NativeObjectConfig {
     persistent_callbacks: Vec<LitStr>,
-}
-
-enum BuiltinKind {
-    Async(AsyncMethodConfig),
-    Sync(SyncMethodConfig),
 }
 
 fn parse_string_lit(input: syn::parse::ParseStream) -> syn::Result<LitStr> {
@@ -118,76 +132,21 @@ fn expr_to_path(expr: Expr) -> syn::Result<syn::Path> {
     }
 }
 
-fn parse_async_config(meta: &Meta) -> syn::Result<AsyncMethodConfig> {
+fn parse_builtin_config(meta: &Meta) -> syn::Result<BuiltinMethodConfig> {
     let Meta::List(list) = meta else {
         return Err(syn::Error::new_spanned(
             meta,
-            "expected `#[boyia_async_builtin(method = \"...\")]`",
+            "expected `#[boyia_builtin_method(method = \"...\")]`",
         ));
     };
     syn::parse2(list.tokens.clone())
 }
 
-impl Parse for AsyncMethodConfig {
+impl Parse for BuiltinMethodConfig {
     fn parse(input: syn::parse::ParseStream) -> syn::Result<Self> {
         let mut native = None;
         let mut method = None;
         let mut before = None;
-
-        while !input.is_empty() {
-            let key: syn::Ident = input.parse()?;
-            input.parse::<syn::Token![=]>()?;
-            match key.to_string().as_str() {
-                "native" => native = Some(input.parse()?),
-                "method" => method = Some(parse_string_lit(input)?),
-                "before" => {
-                    let expr: Expr = input.parse()?;
-                    before = Some(expr_to_path(expr)?);
-                }
-                "class" => {
-                    return Err(syn::Error::new(
-                        key.span(),
-                        "`class` belongs on `#[boyia_class]`, not on `#[boyia_async_builtin]`",
-                    ));
-                }
-                other => {
-                    return Err(syn::Error::new(
-                        key.span(),
-                        format!(
-                            "unknown key `{other}`, expected `method`, `native`, or `before`"
-                        ),
-                    ));
-                }
-            }
-            if input.peek(Comma) {
-                input.parse::<Comma>()?;
-            }
-        }
-
-        Ok(AsyncMethodConfig {
-            native,
-            method: method.ok_or_else(|| {
-                syn::Error::new(Span::call_site(), "missing `method = \"...\"` in attribute")
-            })?,
-            before,
-        })
-    }
-}
-
-fn parse_sync_config(meta: &Meta) -> syn::Result<SyncMethodConfig> {
-    let Meta::List(list) = meta else {
-        return Err(syn::Error::new_spanned(
-            meta,
-            "expected `#[boyia_sync_builtin(method = \"...\")]`",
-        ));
-    };
-    syn::parse2(list.tokens.clone())
-}
-
-impl Parse for SyncMethodConfig {
-    fn parse(input: syn::parse::ParseStream) -> syn::Result<Self> {
-        let mut native = None;
-        let mut method = None;
         let mut callback = SyncCallbackMode::None;
         let mut varargs = false;
 
@@ -198,11 +157,15 @@ impl Parse for SyncMethodConfig {
                 match key.to_string().as_str() {
                     "native" => native = Some(input.parse()?),
                     "method" => method = Some(parse_string_lit(input)?),
+                    "before" => {
+                        let expr: Expr = input.parse()?;
+                        before = Some(expr_to_path(expr)?);
+                    }
                     "callback" => {
                         let mode = parse_string_lit(input)?;
-                        match mode.value().as_str() {
-                            "persistent" => callback = SyncCallbackMode::Persistent,
-                            "owned" => callback = SyncCallbackMode::Owned,
+                        callback = match mode.value().as_str() {
+                            "persistent" => SyncCallbackMode::Persistent,
+                            "owned" => SyncCallbackMode::Owned,
                             other => {
                                 return Err(syn::Error::new_spanned(
                                     mode,
@@ -211,18 +174,12 @@ impl Parse for SyncMethodConfig {
                                     ),
                                 ));
                             }
-                        }
-                    }
-                    "before" => {
-                        return Err(syn::Error::new(
-                            key.span(),
-                            "`before` is only supported on `#[boyia_async_builtin]`",
-                        ));
+                        };
                     }
                     "class" => {
                         return Err(syn::Error::new(
                             key.span(),
-                            "`class` belongs on `#[boyia_class]`, not on `#[boyia_sync_builtin]`",
+                            "`class` belongs on `#[boyia_class]`, not on `#[boyia_builtin_method]`",
                         ));
                     }
                     "varargs" => {
@@ -235,7 +192,7 @@ impl Parse for SyncMethodConfig {
                         return Err(syn::Error::new(
                             key.span(),
                             format!(
-                                "unknown key `{other}`, expected `method`, `native`, `callback`, or `varargs`"
+                                "unknown key `{other}`, expected `method`, `native`, `before`, `callback`, or `varargs`"
                             ),
                         ));
                     }
@@ -256,15 +213,49 @@ impl Parse for SyncMethodConfig {
             }
         }
 
-        Ok(SyncMethodConfig {
+        Ok(BuiltinMethodConfig {
             native,
             method: method.ok_or_else(|| {
                 syn::Error::new(Span::call_site(), "missing `method = \"...\"` in attribute")
             })?,
+            before,
             callback,
             varargs,
         })
     }
+}
+
+/// Reject keys that do not apply to the flavor picked by the fn signature.
+fn validate_builtin_config(
+    config: &BuiltinMethodConfig,
+    flavor: BuiltinFlavor,
+    func: &ItemFn,
+) -> syn::Result<()> {
+    match flavor {
+        BuiltinFlavor::Async => {
+            if config.callback != SyncCallbackMode::None {
+                return Err(syn::Error::new_spanned(
+                    &func.sig,
+                    "`callback = ...` is sync-only; an async builtin takes its callback from the VM",
+                ));
+            }
+            if config.varargs {
+                return Err(syn::Error::new_spanned(
+                    &func.sig,
+                    "`varargs` is sync-only; async builtins take fixed `String` / `serde_json::Value` arguments",
+                ));
+            }
+        }
+        BuiltinFlavor::Sync => {
+            if config.before.is_some() {
+                return Err(syn::Error::new_spanned(
+                    &func.sig,
+                    "`before` is async-only; mark the fn `async` to use it",
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 impl Parse for NativeObjectConfig {
@@ -303,20 +294,13 @@ impl Parse for NativeObjectConfig {
     }
 }
 
-fn take_attr_config(attrs: &mut Vec<Attribute>) -> syn::Result<Option<BuiltinKind>> {
+fn take_attr_config(attrs: &mut Vec<Attribute>) -> syn::Result<Option<BuiltinMethodConfig>> {
     if let Some(idx) = attrs
         .iter()
-        .position(|a| a.path().is_ident("boyia_async_builtin"))
+        .position(|a| a.path().is_ident("boyia_builtin_method"))
     {
         let attr = attrs.remove(idx);
-        return Ok(Some(BuiltinKind::Async(parse_async_config(&attr.meta)?)));
-    }
-    if let Some(idx) = attrs
-        .iter()
-        .position(|a| a.path().is_ident("boyia_sync_builtin"))
-    {
-        let attr = attrs.remove(idx);
-        return Ok(Some(BuiltinKind::Sync(parse_sync_config(&attr.meta)?)));
+        return Ok(Some(parse_builtin_config(&attr.meta)?));
     }
     Ok(None)
 }
@@ -882,7 +866,7 @@ fn resolve_native_name(work_name: &syn::Ident, override_native: Option<&syn::Ide
 }
 
 fn expand_async_method(
-    config: &AsyncMethodConfig,
+    config: &BuiltinMethodConfig,
     func: &ItemFn,
     struct_ty: &Type,
 ) -> syn::Result<proc_macro2::TokenStream> {
@@ -941,7 +925,7 @@ fn expand_async_method(
 }
 
 fn expand_sync_method(
-    config: &SyncMethodConfig,
+    config: &BuiltinMethodConfig,
     func: &ItemFn,
     struct_ty: &Type,
 ) -> syn::Result<proc_macro2::TokenStream> {
@@ -1231,36 +1215,37 @@ fn expand_class(class_config: &ClassConfig, imp: &ItemImpl) -> syn::Result<proc_
             ));
         };
         let mut func = impl_fn_to_item_fn(method)?;
-        let Some(kind) = take_attr_config(&mut func.attrs)? else {
+        let Some(config) = take_attr_config(&mut func.attrs)? else {
             return Err(syn::Error::new_spanned(
                 method,
-                "functions inside `#[boyia_class]` must have `#[boyia_async_builtin(...)]` or `#[boyia_sync_builtin(...)]`",
+                "functions inside `#[boyia_class]` must have `#[boyia_builtin_method(...)]`",
             ));
         };
 
+        let flavor = BuiltinFlavor::of(&func);
+        validate_builtin_config(&config, flavor, &func)?;
+
         let work_name = &func.sig.ident;
-        let (method_lit, native_name) = match &kind {
-            BuiltinKind::Async(cfg) => {
-                method_expansions.push(expand_async_method(cfg, &func, &struct_ty)?);
-                (
-                    &cfg.method,
-                    resolve_native_name(work_name, cfg.native.as_ref()),
-                )
+        match flavor {
+            BuiltinFlavor::Async => {
+                method_expansions.push(expand_async_method(&config, &func, &struct_ty)?);
             }
-            BuiltinKind::Sync(cfg) => {
+            BuiltinFlavor::Sync => {
                 let (self_arg, _) = collect_args(&func, false)?;
                 if self_arg != SelfArg::None {
                     needs_native_object = true;
                 }
-                method_expansions.push(expand_sync_method(cfg, &func, &struct_ty)?);
-                (
-                    &cfg.method,
-                    resolve_native_name(work_name, cfg.native.as_ref()),
-                )
+                method_expansions.push(expand_sync_method(&config, &func, &struct_ty)?);
             }
-        };
+        }
+
+        let method_lit = &config.method;
+        let native_name = resolve_native_name(work_name, config.native.as_ref());
 
         strip_optional_from_func(&mut func);
+        // `async` only selects the async flavor; the emitted impl method stays a plain fn because
+        // the body runs on the worker thread inside `ctx.spawn`, never as a future.
+        func.sig.asyncness = None;
         impl_methods.push(quote! { #func });
 
         attach_calls.push(quote! {
@@ -1665,15 +1650,15 @@ pub fn boyia_native_object(attr: TokenStream, item: TokenStream) -> TokenStream 
 ///
 /// #[boyia_class(name = "File", registrar = builtin_file_class)]
 /// impl FileBuiltins {
-///     #[boyia_async_builtin(method = "read")]
-///     fn file_read(path: String) -> AsyncBuiltinResult { ... }
+///     #[boyia_builtin_method(method = "read")]
+///     async fn file_read(path: String) -> AsyncBuiltinResult { ... }
 ///
-///     #[boyia_sync_builtin(method = "isAbsolute")]
+///     #[boyia_builtin_method(method = "isAbsolute")]
 ///     fn file_is_absolute(path: String) -> bool { ... }
 ///
 ///     // `callback = "owned"`: the plugin keeps the callback for a later invocation
 ///     // (timers, event sources) and must invoke or release it exactly once.
-///     #[boyia_sync_builtin(method = "setTimeout", callback = "owned")]
+///     #[boyia_builtin_method(method = "setTimeout", callback = "owned")]
 ///     fn set_timeout(ctx: BuiltinCtx, ms: usize, callback: ScriptCallback) -> usize { ... }
 /// }
 /// ```

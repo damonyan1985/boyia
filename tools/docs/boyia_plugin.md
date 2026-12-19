@@ -76,7 +76,7 @@ boyia_plugin_sdk = { path = "../boyia_plugin_sdk", features = ["build-install"] 
 ## 编写插件
 
 1. 新建 `cdylib` crate，依赖 **`boyia_plugin_sdk`**（含 `boyia_class` 等宏再导出）及业务 crate（如 `zip`）；不必再直接依赖 `boyia_vm` / `boyia_gc`，也无需单独写 `boyia_builtin_macro` 依赖。
-2. 用与 CLI 相同的方式编写 `#[boyia_class]` / `#[boyia_async_builtin]` 等（见 [语言开发文档](./boyia_language_development.md) §6）。
+2. 用与 CLI 相同的方式编写 `#[boyia_class]` / `#[boyia_builtin_method]` 等（见 [语言开发文档](./boyia_language_development.md) §6）。
 3. 在 `lib.rs` 中注册：
 
 ```rust

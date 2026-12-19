@@ -14,22 +14,22 @@ pub struct ConfigBuiltins {
 
 #[boyia_class(name = "Config", registrar = builtin_config_class)]
 impl ConfigBuiltins {
-    #[boyia_sync_builtin(method = "getDebug")]
+    #[boyia_builtin_method(method = "getDebug")]
     fn get_debug(&self) -> bool {
         self.debug
     }
 
-    #[boyia_sync_builtin(method = "setDebug")]
+    #[boyia_builtin_method(method = "setDebug")]
     fn set_debug(&mut self, value: bool) {
         self.debug = value;
     }
 
-    #[boyia_sync_builtin(method = "getTimeout")]
+    #[boyia_builtin_method(method = "getTimeout")]
     fn get_timeout(&self) -> u64 {
         self.timeout_ms * 2
     }
 
-    #[boyia_sync_builtin(method = "setTimeout")]
+    #[boyia_builtin_method(method = "setTimeout")]
     fn set_timeout(&mut self, ms: u64) {
         self.timeout_ms = ms;
     }

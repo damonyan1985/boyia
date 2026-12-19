@@ -10,7 +10,7 @@ struct OsBuiltins;
 
 #[boyia_class(name = "OS", registrar = builtin_os_class)]
 impl OsBuiltins {
-    #[boyia_sync_builtin(method = "cwd")]
+    #[boyia_builtin_method(method = "cwd")]
     fn os_cwd() -> String {
         env::current_dir()
             .map(|p| p.to_string_lossy().into_owned())
@@ -18,7 +18,7 @@ impl OsBuiltins {
     }
 
     /// User home directory (`$HOME` on Unix, `%USERPROFILE%` on Windows).
-    #[boyia_sync_builtin(method = "home")]
+    #[boyia_builtin_method(method = "home")]
     fn os_home() -> String {
         env::var_os("HOME")
             .or_else(|| env::var_os("USERPROFILE"))
@@ -26,17 +26,17 @@ impl OsBuiltins {
             .unwrap_or_default()
     }
 
-    #[boyia_sync_builtin(method = "chdir")]
+    #[boyia_builtin_method(method = "chdir")]
     fn os_chdir(path: String) -> bool {
         env::set_current_dir(path).is_ok()
     }
 
-    #[boyia_sync_builtin(method = "name")]
+    #[boyia_builtin_method(method = "name")]
     fn os_name() -> String {
         env::consts::OS.to_string()
     }
 
-    #[boyia_sync_builtin(method = "cpuCount")]
+    #[boyia_builtin_method(method = "cpuCount")]
     fn os_cpu_count() -> usize {
         std::thread::available_parallelism()
             .map(|n| n.get())
@@ -44,7 +44,7 @@ impl OsBuiltins {
     }
 
     /// Sleep current thread for `ms` milliseconds.
-    #[boyia_sync_builtin(method = "sleep")]
+    #[boyia_builtin_method(method = "sleep")]
     fn os_sleep(ms: u64) -> bool {
         std::thread::sleep(Duration::from_millis(ms));
         true
