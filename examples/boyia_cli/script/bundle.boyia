@@ -147,9 +147,9 @@ class Bundler {
     }
 
     fun run() {
-        var scriptDir = File.join(OS.cwd(), "script");
-        bundleEntry = File.normalize(File.join(scriptDir, "main.boyia"));
-        bundleOut = File.normalize(File.join(scriptDir, "bundle_out.boyia"));
+        var scriptDir = PathPlugin.join(OS.cwd(), "script");
+        bundleEntry = File.normalize(PathPlugin.join(scriptDir, "main.boyia"));
+        bundleOut = File.normalize(PathPlugin.join(scriptDir, "bundle_out.boyia"));
         bundleQueue = [];
         bundleVisited = [];
         bundleMerged = "";

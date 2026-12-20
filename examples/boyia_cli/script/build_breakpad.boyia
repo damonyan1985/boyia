@@ -70,7 +70,7 @@ class BreakpadWindowsBuilder {
                 message = "";
             }
             var code = result.get("code");
-            var logPath = File.join(logDir, name + ".log");
+            var logPath = PathPlugin.join(logDir, name + ".log");
             lastStdout = stdout;
 
             if (result.get("status") == "ok" && code == 0) {
@@ -151,7 +151,7 @@ class BreakpadWindowsBuilder {
     }
 
     prop async ensureBreakpadSource() {
-        var gitDir = File.join(root, "breakpad/.git");
+        var gitDir = PathPlugin.join(root, "breakpad/.git");
         if (File.existsSync(gitDir) != "dir") {
             if (File.existsSync(sourceRoot) != null) {
                 lastError = "not a Breakpad git checkout: " + sourceRoot;
@@ -253,11 +253,11 @@ class BreakpadWindowsBuilder {
             return 0;
         }
 
-        cmakeExe = File.join(
+        cmakeExe = PathPlugin.join(
             vsRoot,
             "Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe"
         );
-        msbuildExe = File.join(vsRoot, "MSBuild/Current/Bin/MSBuild.exe");
+        msbuildExe = PathPlugin.join(vsRoot, "MSBuild/Current/Bin/MSBuild.exe");
 
         if (File.existsSync(cmakeExe) != "file") {
             lastError = "Visual Studio CMake was not found: " + cmakeExe;
@@ -267,11 +267,11 @@ class BreakpadWindowsBuilder {
             lastError = "Visual Studio MSBuild was not found: " + msbuildExe;
             return 0;
         }
-        if (File.existsSync(File.join(vsRoot, "DIA SDK/include/dia2.h")) != "file") {
+        if (File.existsSync(PathPlugin.join(vsRoot, "DIA SDK/include/dia2.h")) != "file") {
             lastError = "Visual Studio DIA SDK headers were not found";
             return 0;
         }
-        if (File.existsSync(File.join(vsRoot, "DIA SDK/lib/amd64/diaguids.lib")) != "file") {
+        if (File.existsSync(PathPlugin.join(vsRoot, "DIA SDK/lib/amd64/diaguids.lib")) != "file") {
             lastError = "Visual Studio DIA SDK x64 library was not found";
             return 0;
         }
@@ -555,35 +555,35 @@ class BreakpadWindowsBuilder {
             return 0;
         }
         if (File.writeSync(
-            File.join(projectDir, "msvc.patch"),
+            PathPlugin.join(projectDir, "msvc.patch"),
             patchContent
         ) != 1) {
             lastError = "cannot write generated msvc.patch";
             return 0;
         }
         if (File.writeSync(
-            File.join(projectDir, "CMakeLists.txt"),
+            PathPlugin.join(projectDir, "CMakeLists.txt"),
             cmakeContent
         ) != 1) {
             lastError = "cannot write generated CMakeLists.txt";
             return 0;
         }
         if (File.writeSync(
-            File.join(projectDir, "unistd.h"),
+            PathPlugin.join(projectDir, "unistd.h"),
             unistdContent
         ) != 1) {
             lastError = "cannot write generated unistd.h";
             return 0;
         }
         if (File.writeSync(
-            File.join(projectDir, "getopt.c"),
+            PathPlugin.join(projectDir, "getopt.c"),
             getoptContent
         ) != 1) {
             lastError = "cannot write generated getopt.c";
             return 0;
         }
         if (File.writeSync(
-            File.join(projectDir, "path_helper.cc"),
+            PathPlugin.join(projectDir, "path_helper.cc"),
             pathContent
         ) != 1) {
             lastError = "cannot write generated path_helper.cc";
@@ -616,7 +616,7 @@ class BreakpadWindowsBuilder {
             [
                 "apply",
                 "--whitespace=nowarn",
-                File.join(projectDir, "msvc.patch")
+                PathPlugin.join(projectDir, "msvc.patch")
             ],
             sourceRoot,
             1,
@@ -645,18 +645,18 @@ class BreakpadWindowsBuilder {
         var getoptContent = this.getoptText();
         var pathContent = this.pathHelperText();
 
-        root = File.normalize(File.join(OS.cwd(), "third_party_build"));
+        root = File.normalize(PathPlugin.join(OS.cwd(), "third_party_build"));
         if (File.createDirsSync(root) != 1) {
             this.fail("cannot create: " + root);
             return;
         }
 
         // Anchor not-yet-created nested paths at the root directory above.
-        sourceRoot = File.join(root, "breakpad");
-        projectDir = File.join(root, "breakpad-vs2022");
-        buildDir = File.join(root, "breakpad-vs2022-build");
-        installRoot = File.join(root, "breakpad-install");
-        logDir = File.join(root, "logs");
+        sourceRoot = PathPlugin.join(root, "breakpad");
+        projectDir = PathPlugin.join(root, "breakpad-vs2022");
+        buildDir = PathPlugin.join(root, "breakpad-vs2022-build");
+        installRoot = PathPlugin.join(root, "breakpad-install");
+        logDir = PathPlugin.join(root, "logs");
 
         if (File.createDirsSync(logDir) != 1) {
             this.fail("cannot create: " + logDir);
@@ -726,7 +726,7 @@ class BreakpadWindowsBuilder {
             "build-vs2022-release",
             msbuildExe,
             [
-                File.join(buildDir, "INSTALL.vcxproj"),
+                PathPlugin.join(buildDir, "INSTALL.vcxproj"),
                 "/m",
                 "/nologo",
                 "/verbosity:minimal",

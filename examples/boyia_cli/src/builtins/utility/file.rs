@@ -31,18 +31,6 @@ fn path_base_dir(base: &str) -> PathBuf {
     }
 }
 
-fn path_join(base: &str, rel: &str) -> String {
-    if rel.is_empty() {
-        return base.to_string();
-    }
-    let rel_p = Path::new(rel);
-    if rel_p.is_absolute() {
-        return rel_p.to_string_lossy().into_owned();
-    }
-    let joined = path_base_dir(base).join(rel_p);
-    path_normalize(&joined.to_string_lossy())
-}
-
 fn path_resolve(base: &str, rel: &str) -> String {
     let rel_p = Path::new(rel);
     if rel_p.is_absolute() {
@@ -260,11 +248,6 @@ impl FileBuiltins {
         Path::new(&path).is_absolute()
     }
 
-    #[boyia_builtin_method(method = "join")]
-    fn file_join(base: String, rel: String) -> String {
-        path_join(&base, &rel)
-    }
-
     #[boyia_builtin_method(method = "resolve")]
     fn file_resolve(base: String, rel: String) -> String {
         path_resolve(&base, &rel)
@@ -289,12 +272,6 @@ impl FileBuiltins {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn join_relative_to_file_base() {
-        let got = path_join("/proj/script/main.boyia", "./util/util.boyia");
-        assert!(got.ends_with("script/util/util.boyia"));
-    }
 
     #[test]
     fn resolve_uses_parent_of_file_base() {
