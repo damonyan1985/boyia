@@ -1460,17 +1460,23 @@ unsafe fn handle_create_array(inst: &mut Instruction, vm: &mut BoyiaVM) -> OpHan
 
 unsafe fn handle_add_array_item(inst: &mut Instruction, vm: &mut BoyiaVM) -> OpHandleResult {
     let obj = if (*inst).mOPRight.mType == OpType::OP_REG0 {
-        &(*vm).mCpu.mReg0
+        &(*vm).mCpu.mReg0 as *const BoyiaValue
     } else {
-        &(*vm).mCpu.mReg1
+        &(*vm).mCpu.mReg1 as *const BoyiaValue
     };
     let value = if (*inst).mOPLeft.mType == OpType::OP_REG0 {
-        &(*vm).mCpu.mReg0
+        &(*vm).mCpu.mReg0 as *const BoyiaValue
     } else {
-        &(*vm).mCpu.mReg1
+        &(*vm).mCpu.mReg1 as *const BoyiaValue
     };
     let function = (*obj).mValue.mObj.mPtr as *mut BoyiaFunction;
     if function.is_null() {
+        return OpHandleResult::kOpResultEnd;
+    }
+    if !vector_params_grow_if_full(function, vm) {
+        return OpHandleResult::kOpResultEnd;
+    }
+    if (*function).mParams.is_null() {
         return OpHandleResult::kOpResultEnd;
     }
     let idx = (*function).mParamSize as usize;

@@ -23,7 +23,7 @@ use std::ptr;
 const K_NATIVE_FUNCTION_CAPACITY: usize = 100;
 const K_COMPILE_FUNCTION_CAPACITY: usize = 32;
 /// Memory pool size (6 MB). Match BoyiaRuntime.cpp kMemoryPoolSize.
-const K_MEMORY_POOL_SIZE: LInt = 6 * 1024 * 1024;
+const K_MEMORY_POOL_SIZE: LInt = 16 * 1024 * 1024;
 
 /// Runtime state: VM + native table + id creator + memory pool + GC. Matches BoyiaRuntime.cpp.
 pub struct BoyiaRuntime {

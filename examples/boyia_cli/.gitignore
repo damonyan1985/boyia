@@ -1,2 +1,4 @@
 boyia_cli_demo.txt
 bundle_out.boyia
+third_party_build/
+breakpad_windows/

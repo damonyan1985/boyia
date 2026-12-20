@@ -1,0 +1,753 @@
+use("./util/util.boyia");
+
+class BreakpadWindowsBuilder {
+    prop root = "";
+    prop sourceRoot = "";
+    prop projectDir = "";
+    prop buildDir = "";
+    prop installRoot = "";
+    prop logDir = "";
+    prop breakpadGitUrl = "https://gitcode.com/gh_mirrors/br/breakpad.git";
+    prop breakpadCommit = "f80f2888031b0570783011476a5e862fb7d848a1";
+    prop breakpadTag = "v2024.02.16";
+    prop vsRoot = "";
+    prop cmakeExe = "";
+    prop msbuildExe = "";
+    prop lastStdout = "";
+    prop lastError = "";
+
+    fun linesText(lines) {
+        var text = "";
+        for (var i = 0; i < lines.size(); i = i + 1) {
+            text = text + lines.get(i) + "\n";
+        }
+        return text;
+    }
+
+    prop async invokeSystem(program, args, cwd, timeoutMs) {
+        var options = {
+            "cwd": cwd,
+            "timeoutMs": timeoutMs,
+            "env": {
+                "VSLANG": "1033"
+            }
+        };
+        Util.newMicrotask(fun(resolve) {
+            OS.system(program, args, options, resolve);
+        });
+    }
+
+    prop async runStage(name, program, args, cwd, retries, timeoutMs) {
+        var attempt = 0;
+        lastStdout = "";
+
+        while (attempt < retries) {
+            attempt = attempt + 1;
+            Util.log("[" + name + "] attempt " + attempt + "/" + retries);
+
+            var envelope = (await this.invokeSystem(program, args, cwd, timeoutMs));
+            var result = envelope.get("data");
+            if (result == null) {
+                result = {
+                    "status": "fail",
+                    "code": -1,
+                    "stdout": "",
+                    "stderr": "",
+                    "message": envelope.get("message")
+                };
+            }
+
+            var stdout = result.get("stdout");
+            var stderr = result.get("stderr");
+            var message = result.get("message");
+            if (stdout == null) {
+                stdout = "";
+            }
+            if (stderr == null) {
+                stderr = "";
+            }
+            if (message == null) {
+                message = "";
+            }
+            var code = result.get("code");
+            var logPath = File.join(logDir, name + ".log");
+            lastStdout = stdout;
+
+            if (result.get("status") == "ok" && code == 0) {
+                File.writeSync(
+                    logPath,
+                    "program: " + program + "\nexit code: 0\n"
+                );
+                Util.log("[" + name + "] success");
+                return 1;
+            }
+
+            File.writeSync(
+                logPath,
+                "program: " + program + "\n" +
+                "exit code: " + code + "\n" +
+                "message: " + message + "\n\n" +
+                "===== stdout =====\n" + stdout + "\n\n" +
+                "===== stderr =====\n" + stderr + "\n"
+            );
+
+            if (stdout.length() > 0) {
+                Util.log("[" + name + "] stdout:\n" + stdout);
+            }
+            if (stderr.length() > 0) {
+                Util.log("[" + name + "] stderr:\n" + stderr);
+            }
+
+            lastError =
+                "[" + name + "] failed, code=" + code +
+                ", message=" + message +
+                ", log=" + logPath;
+            Util.log(lastError);
+
+            if (attempt < retries) {
+                OS.sleep(2000 * attempt);
+            }
+        }
+
+        return 0;
+    }
+
+    prop async selectBreakpadSource() {
+        var tagRef = "refs/tags/" + breakpadTag;
+        var gitcode = "https://gitcode.com/gh_mirrors/br/breakpad.git";
+        var github = "https://github.com/google/breakpad.git";
+
+        var ok = (await this.runStage(
+            "check-breakpad-gitcode",
+            "git",
+            ["ls-remote", "--exit-code", gitcode, tagRef],
+            root,
+            1,
+            30000
+        ));
+        if (ok == 1) {
+            breakpadGitUrl = gitcode;
+            Util.log("Breakpad source: " + breakpadGitUrl);
+            return 1;
+        }
+
+        Util.log("GitCode is unavailable; trying the GitHub Breakpad repository");
+        ok = (await this.runStage(
+            "check-breakpad-github",
+            "git",
+            ["ls-remote", "--exit-code", github, tagRef],
+            root,
+            1,
+            30000
+        ));
+        if (ok != 1) {
+            lastError = "cannot access Breakpad from GitCode or GitHub";
+            return 0;
+        }
+
+        breakpadGitUrl = github;
+        Util.log("Breakpad source: " + breakpadGitUrl);
+        return 1;
+    }
+
+    prop async ensureBreakpadSource() {
+        var gitDir = File.join(root, "breakpad/.git");
+        if (File.existsSync(gitDir) != "dir") {
+            if (File.existsSync(sourceRoot) != null) {
+                lastError = "not a Breakpad git checkout: " + sourceRoot;
+                return 0;
+            }
+            if ((await this.selectBreakpadSource()) != 1) {
+                return 0;
+            }
+            if ((await this.runStage(
+                "clone-breakpad",
+                "git",
+                [
+                    "clone",
+                    "--depth",
+                    "1",
+                    "--branch",
+                    breakpadTag,
+                    breakpadGitUrl,
+                    sourceRoot
+                ],
+                root,
+                2,
+                180000
+            )) != 1) {
+                return 0;
+            }
+        }
+
+        if ((await this.runStage(
+            "check-breakpad-commit",
+            "git",
+            ["rev-parse", "HEAD"],
+            sourceRoot,
+            1,
+            30000
+        )) != 1) {
+            return 0;
+        }
+
+        if (lastStdout.trim().equal(breakpadCommit) != 1) {
+            if ((await this.selectBreakpadSource()) != 1) {
+                return 0;
+            }
+            if ((await this.runStage(
+                "fetch-breakpad-tag",
+                "git",
+                ["fetch", "--depth", "1", breakpadGitUrl, "tag", breakpadTag],
+                sourceRoot,
+                2,
+                180000
+            )) != 1) {
+                return 0;
+            }
+            if ((await this.runStage(
+                "checkout-breakpad-tag",
+                "git",
+                ["checkout", "--detach", breakpadCommit],
+                sourceRoot,
+                1,
+                30000
+            )) != 1) {
+                return 0;
+            }
+        }
+
+        Util.log("Breakpad commit: " + breakpadCommit);
+        return 1;
+    }
+
+    prop async locateVisualStudio() {
+        var command =
+            "$vswhere = Join-Path ${env:ProgramFiles(x86)} " +
+            "'Microsoft Visual Studio/Installer/vswhere.exe'; " +
+            "if (-not (Test-Path $vswhere)) { throw 'vswhere not found'; }; " +
+            "& $vswhere -latest -products * -version '[17.0,18.0)' " +
+            "-requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 " +
+            "-property installationPath";
+
+        if ((await this.runStage(
+            "find-vs2022",
+            "powershell.exe",
+            [
+                "-NoLogo",
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                command
+            ],
+            root,
+            1,
+            30000
+        )) != 1) {
+            return 0;
+        }
+
+        vsRoot = lastStdout.trim();
+        if (vsRoot.length() == 0) {
+            lastError = "Visual Studio 2022 with the x64 C++ workload was not found";
+            return 0;
+        }
+
+        cmakeExe = File.join(
+            vsRoot,
+            "Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe"
+        );
+        msbuildExe = File.join(vsRoot, "MSBuild/Current/Bin/MSBuild.exe");
+
+        if (File.existsSync(cmakeExe) != "file") {
+            lastError = "Visual Studio CMake was not found: " + cmakeExe;
+            return 0;
+        }
+        if (File.existsSync(msbuildExe) != "file") {
+            lastError = "Visual Studio MSBuild was not found: " + msbuildExe;
+            return 0;
+        }
+        if (File.existsSync(File.join(vsRoot, "DIA SDK/include/dia2.h")) != "file") {
+            lastError = "Visual Studio DIA SDK headers were not found";
+            return 0;
+        }
+        if (File.existsSync(File.join(vsRoot, "DIA SDK/lib/amd64/diaguids.lib")) != "file") {
+            lastError = "Visual Studio DIA SDK x64 library was not found";
+            return 0;
+        }
+
+        Util.log("Visual Studio 2022: " + vsRoot);
+        return 1;
+    }
+
+    fun msvcPatchText() {
+        return this.linesText([
+            "diff --git a/src/common/string_view.h b/src/common/string_view.h",
+            "--- a/src/common/string_view.h",
+            "+++ b/src/common/string_view.h",
+            "@@ -29,6 +29,7 @@",
+            " #ifndef COMMON_STRING_VIEW_H__",
+            " #define COMMON_STRING_VIEW_H__",
+            " ",
+            "+#include <algorithm>",
+            " #include <cassert>",
+            " #include <cstring>",
+            " #include <ostream>",
+            "diff --git a/src/client/windows/crash_generation/minidump_generator.cc b/src/client/windows/crash_generation/minidump_generator.cc",
+            "--- a/src/client/windows/crash_generation/minidump_generator.cc",
+            "+++ b/src/client/windows/crash_generation/minidump_generator.cc",
+            "@@ -179,7 +179,7 @@",
+            "   stream_data->Reserved = 0;",
+            "   std::copy(operations_.begin(),",
+            "             operations_.end(),",
+            "-#if defined(_MSC_VER) && !defined(_LIBCPP_STD_VER)",
+            "+#if defined(_MSC_VER) && !defined(_LIBCPP_STD_VER) && _MSC_VER < 1951",
+            "             stdext::checked_array_iterator<AVRF_HANDLE_OPERATION*>(",
+            "                 reinterpret_cast<AVRF_HANDLE_OPERATION*>(stream_data + 1),",
+            "                 operations_.size())",
+            ""
+        ]);
+    }
+
+    fun unistdText() {
+        return this.linesText([
+            "#pragma once",
+            "",
+            "#include <stdio.h>",
+            "#include <stdlib.h>",
+            "",
+            "#ifdef __cplusplus",
+            "extern \"C\" {",
+            "#endif",
+            "",
+            "extern char* optarg;",
+            "extern int optind;",
+            "extern int opterr;",
+            "extern int optopt;",
+            "",
+            "int getopt(int argc, char* const argv[], const char* options);",
+            "",
+            "#ifdef __cplusplus",
+            "}",
+            "#endif",
+            ""
+        ]);
+    }
+
+    fun getoptText() {
+        return this.linesText([
+            "#include <stdio.h>",
+            "#include <string.h>",
+            "",
+            "char* optarg = 0;",
+            "int optind = 1;",
+            "int opterr = 1;",
+            "int optopt = 0;",
+            "",
+            "int getopt(int argc, char* const argv[], const char* options) {",
+            "  static int position = 1;",
+            "  char current;",
+            "  const char* option;",
+            "",
+            "  if (optind == 0) {",
+            "    optind = 1;",
+            "    position = 1;",
+            "  }",
+            "  if (position == 1) {",
+            "    if (optind >= argc || argv[optind] == 0 ||",
+            "        argv[optind][0] != '-' || argv[optind][1] == '\\0') {",
+            "      return -1;",
+            "    }",
+            "    if (strcmp(argv[optind], \"--\") == 0) {",
+            "      ++optind;",
+            "      return -1;",
+            "    }",
+            "  }",
+            "",
+            "  current = argv[optind][position++];",
+            "  option = strchr(options, current);",
+            "  optopt = current;",
+            "  if (current == ':' || option == 0) {",
+            "    if (opterr) {",
+            "      fprintf(stderr, \"%s: invalid option -- %c\\n\", argv[0], current);",
+            "    }",
+            "    if (argv[optind][position] == '\\0') {",
+            "      ++optind;",
+            "      position = 1;",
+            "    }",
+            "    return '?';",
+            "  }",
+            "",
+            "  if (option[1] == ':') {",
+            "    if (argv[optind][position] != '\\0') {",
+            "      optarg = &argv[optind][position];",
+            "    } else if (optind + 1 < argc) {",
+            "      optarg = argv[++optind];",
+            "    } else {",
+            "      if (opterr) {",
+            "        fprintf(stderr, \"%s: option requires an argument -- %c\\n\",",
+            "                argv[0], current);",
+            "      }",
+            "      ++optind;",
+            "      position = 1;",
+            "      return options[0] == ':' ? ':' : '?';",
+            "    }",
+            "    ++optind;",
+            "    position = 1;",
+            "    return current;",
+            "  }",
+            "",
+            "  if (argv[optind][position] == '\\0') {",
+            "    ++optind;",
+            "    position = 1;",
+            "  }",
+            "  return current;",
+            "}",
+            ""
+        ]);
+    }
+
+    fun pathHelperText() {
+        return this.linesText([
+            "#include \"common/path_helper.h\"",
+            "",
+            "namespace google_breakpad {",
+            "",
+            "string BaseName(const string& path) {",
+            "  const size_t slash = path.find_last_of(\"/\\\\\");",
+            "  return slash == string::npos ? path : path.substr(slash + 1);",
+            "}",
+            "",
+            "string DirName(const string& path) {",
+            "  const size_t slash = path.find_last_of(\"/\\\\\");",
+            "  if (slash == string::npos) {",
+            "    return \".\";",
+            "  }",
+            "  if (slash == 0) {",
+            "    return path.substr(0, 1);",
+            "  }",
+            "  return path.substr(0, slash);",
+            "}",
+            "",
+            "}  // namespace google_breakpad",
+            ""
+        ]);
+    }
+
+    fun cmakeText() {
+        return this.linesText([
+            "cmake_minimum_required(VERSION 3.20)",
+            "project(boyia_breakpad_vs2022 LANGUAGES C CXX)",
+            "",
+            "if(NOT CMAKE_GENERATOR STREQUAL \"Visual Studio 17 2022\")",
+            "  message(FATAL_ERROR \"Use the Visual Studio 17 2022 generator\")",
+            "endif()",
+            "",
+            "set(CMAKE_CXX_STANDARD 17)",
+            "set(CMAKE_CXX_STANDARD_REQUIRED ON)",
+            "set(CMAKE_INSTALL_MESSAGE NEVER)",
+            "add_compile_options(/W0)",
+            "set(BREAKPAD_SOURCE_DIR \"\" CACHE PATH \"Breakpad source directory\")",
+            "set(BREAKPAD_VS_ROOT \"\" CACHE PATH \"Visual Studio 2022 directory\")",
+            "set(SRC \"${BREAKPAD_SOURCE_DIR}/src\")",
+            "",
+            "if(NOT EXISTS \"${SRC}/processor/minidump.cc\")",
+            "  message(FATAL_ERROR \"Invalid BREAKPAD_SOURCE_DIR: ${BREAKPAD_SOURCE_DIR}\")",
+            "endif()",
+            "",
+            "find_path(DIA_SDK_INCLUDE_DIR dia2.h",
+            "  PATHS \"${BREAKPAD_VS_ROOT}/DIA SDK/include\" NO_DEFAULT_PATH REQUIRED)",
+            "find_library(DIA_GUIDS_LIBRARY diaguids",
+            "  PATHS \"${BREAKPAD_VS_ROOT}/DIA SDK/lib/amd64\" NO_DEFAULT_PATH REQUIRED)",
+            "",
+            "add_compile_definitions(",
+            "  NOMINMAX",
+            "  UNICODE",
+            "  _UNICODE",
+            "  WIN32_LEAN_AND_MEAN",
+            "  _CRT_SECURE_NO_WARNINGS",
+            "  _CRT_SECURE_NO_DEPRECATE",
+            "  _CRT_NONSTDC_NO_DEPRECATE",
+            ")",
+            "",
+            "add_library(libdisasm STATIC",
+            "  \"${SRC}/third_party/libdisasm/ia32_implicit.c\"",
+            "  \"${SRC}/third_party/libdisasm/ia32_insn.c\"",
+            "  \"${SRC}/third_party/libdisasm/ia32_invariant.c\"",
+            "  \"${SRC}/third_party/libdisasm/ia32_modrm.c\"",
+            "  \"${SRC}/third_party/libdisasm/ia32_opcode_tables.c\"",
+            "  \"${SRC}/third_party/libdisasm/ia32_operand.c\"",
+            "  \"${SRC}/third_party/libdisasm/ia32_reg.c\"",
+            "  \"${SRC}/third_party/libdisasm/ia32_settings.c\"",
+            "  \"${SRC}/third_party/libdisasm/x86_disasm.c\"",
+            "  \"${SRC}/third_party/libdisasm/x86_format.c\"",
+            "  \"${SRC}/third_party/libdisasm/x86_imm.c\"",
+            "  \"${SRC}/third_party/libdisasm/x86_insn.c\"",
+            "  \"${SRC}/third_party/libdisasm/x86_misc.c\"",
+            "  \"${SRC}/third_party/libdisasm/x86_operand_list.c\"",
+            ")",
+            "target_include_directories(libdisasm PRIVATE \"${SRC}/third_party/libdisasm\")",
+            ""
+        ]);
+    }
+
+    fun cmakeTargetsText() {
+        return this.linesText([
+            "file(GLOB_RECURSE LIBBREAKPAD_SOURCES CONFIGURE_DEPENDS \"${SRC}/processor/*.cc\")",
+            "list(FILTER LIBBREAKPAD_SOURCES EXCLUDE REGEX",
+            "  \"_unittest|_selftest|synth_minidump|/tests|/testdata|/linux|/mac|/android|/solaris|microdump_stackwalk|minidump_dump|minidump_stackwalk|disassembler_objdump.cc\")",
+            "add_library(libbreakpad STATIC ${LIBBREAKPAD_SOURCES})",
+            "target_include_directories(libbreakpad PUBLIC \"${SRC}\")",
+            "target_link_libraries(libbreakpad PRIVATE libdisasm)",
+            "",
+            "file(GLOB_RECURSE LIBBREAKPAD_CLIENT_SOURCES CONFIGURE_DEPENDS",
+            "  \"${SRC}/client/windows/*.cc\" \"${SRC}/common/windows/*.cc\")",
+            "file(GLOB LIBBREAKPAD_COMMON_SOURCES CONFIGURE_DEPENDS",
+            "  \"${SRC}/common/*.cc\" \"${SRC}/common/*.c\" \"${SRC}/client/*.cc\")",
+            "list(APPEND LIBBREAKPAD_CLIENT_SOURCES ${LIBBREAKPAD_COMMON_SOURCES})",
+            "list(FILTER LIBBREAKPAD_CLIENT_SOURCES EXCLUDE REGEX",
+            "  \"/sender|/tests|/unittests|/testcases|_unittest|_test\")",
+            "list(FILTER LIBBREAKPAD_CLIENT_SOURCES EXCLUDE REGEX",
+            "  \"language.cc|path_helper.cc|stabs_to_module.cc|stabs_reader.cc|minidump_file_writer.cc\")",
+            "add_library(libbreakpad_client STATIC ${LIBBREAKPAD_CLIENT_SOURCES})",
+            "target_include_directories(libbreakpad_client PUBLIC \"${SRC}\" PRIVATE \"${DIA_SDK_INCLUDE_DIR}\")",
+            "target_link_libraries(libbreakpad_client PRIVATE wininet)",
+            "",
+            "add_library(boyia_compat STATIC path_helper.cc getopt.c)",
+            "target_include_directories(boyia_compat PUBLIC \"${SRC}\" \"${CMAKE_CURRENT_LIST_DIR}\")",
+            "",
+            "add_executable(dump_syms",
+            "  \"${SRC}/tools/windows/dump_syms/dump_syms.cc\"",
+            "  \"${SRC}/common/windows/dia_util.cc\"",
+            "  \"${SRC}/common/windows/guid_string.cc\"",
+            "  \"${SRC}/common/windows/omap.cc\"",
+            "  \"${SRC}/common/windows/pdb_source_line_writer.cc\"",
+            "  \"${SRC}/common/windows/pe_source_line_writer.cc\"",
+            "  \"${SRC}/common/windows/pe_util.cc\"",
+            "  \"${SRC}/common/windows/string_utils.cc\"",
+            ")",
+            "target_include_directories(dump_syms PRIVATE \"${SRC}\" \"${DIA_SDK_INCLUDE_DIR}\")",
+            "target_link_libraries(dump_syms PRIVATE \"${DIA_GUIDS_LIBRARY}\" dbghelp imagehlp)",
+            "",
+            "add_executable(minidump_stackwalk \"${SRC}/processor/minidump_stackwalk.cc\")",
+            "target_link_libraries(minidump_stackwalk PRIVATE",
+            "  libbreakpad libbreakpad_client boyia_compat libdisasm)",
+            "",
+            "add_executable(minidump_dump \"${SRC}/processor/minidump_dump.cc\")",
+            "target_link_libraries(minidump_dump PRIVATE",
+            "  libbreakpad libbreakpad_client boyia_compat libdisasm)",
+            "",
+            "install(TARGETS libbreakpad libbreakpad_client ARCHIVE DESTINATION lib)",
+            "install(TARGETS dump_syms minidump_stackwalk minidump_dump RUNTIME DESTINATION bin)",
+            "install(",
+            "  DIRECTORY \"${SRC}/client\" \"${SRC}/common\" \"${SRC}/google_breakpad\"",
+            "  DESTINATION include",
+            "  FILES_MATCHING PATTERN \"*.h\"",
+            "  REGEX \"/apple|/ios|/linux|/mac|/solaris|/android|/dwarf|/tests|/testdata|/unittests\" EXCLUDE",
+            ")",
+            ""
+        ]);
+    }
+
+    fun prepareProject(patchContent, cmakeContent, unistdContent, getoptContent, pathContent) {
+        if (File.createDirsSync(projectDir) != 1) {
+            lastError = "cannot create: " + projectDir;
+            return 0;
+        }
+        if (File.writeSync(
+            File.join(projectDir, "msvc.patch"),
+            patchContent
+        ) != 1) {
+            lastError = "cannot write generated msvc.patch";
+            return 0;
+        }
+        if (File.writeSync(
+            File.join(projectDir, "CMakeLists.txt"),
+            cmakeContent
+        ) != 1) {
+            lastError = "cannot write generated CMakeLists.txt";
+            return 0;
+        }
+        if (File.writeSync(
+            File.join(projectDir, "unistd.h"),
+            unistdContent
+        ) != 1) {
+            lastError = "cannot write generated unistd.h";
+            return 0;
+        }
+        if (File.writeSync(
+            File.join(projectDir, "getopt.c"),
+            getoptContent
+        ) != 1) {
+            lastError = "cannot write generated getopt.c";
+            return 0;
+        }
+        if (File.writeSync(
+            File.join(projectDir, "path_helper.cc"),
+            pathContent
+        ) != 1) {
+            lastError = "cannot write generated path_helper.cc";
+            return 0;
+        }
+        Util.log("generated Visual Studio project: " + projectDir);
+        return 1;
+    }
+
+    prop async prepareSource() {
+        if ((await this.runStage(
+            "reset-msvc-sources",
+            "git",
+            [
+                "checkout",
+                "--",
+                "src/common/string_view.h",
+                "src/client/windows/crash_generation/minidump_generator.cc"
+            ],
+            sourceRoot,
+            1,
+            30000
+        )) != 1) {
+            return 0;
+        }
+
+        if ((await this.runStage(
+            "apply-msvc-patch",
+            "git",
+            [
+                "apply",
+                "--whitespace=nowarn",
+                File.join(projectDir, "msvc.patch")
+            ],
+            sourceRoot,
+            1,
+            30000
+        )) != 1) {
+            return 0;
+        }
+
+        return 1;
+    }
+
+    fun fail(message) {
+        Util.log("Breakpad Windows build failed: " + message);
+        App.exit();
+    }
+
+    prop async run() {
+        if (OS.name() != "windows") {
+            this.fail("this script supports Windows only");
+            return;
+        }
+
+        var patchContent = this.msvcPatchText();
+        var cmakeContent = this.cmakeText() + this.cmakeTargetsText();
+        var unistdContent = this.unistdText();
+        var getoptContent = this.getoptText();
+        var pathContent = this.pathHelperText();
+
+        root = File.normalize(File.join(OS.cwd(), "third_party_build"));
+        if (File.createDirsSync(root) != 1) {
+            this.fail("cannot create: " + root);
+            return;
+        }
+
+        // Anchor not-yet-created nested paths at the root directory above.
+        sourceRoot = File.join(root, "breakpad");
+        projectDir = File.join(root, "breakpad-vs2022");
+        buildDir = File.join(root, "breakpad-vs2022-build");
+        installRoot = File.join(root, "breakpad-install");
+        logDir = File.join(root, "logs");
+
+        if (File.createDirsSync(logDir) != 1) {
+            this.fail("cannot create: " + logDir);
+            return;
+        }
+        var ok = (await this.runStage(
+            "git-version",
+            "git",
+            ["--version"],
+            OS.cwd(),
+            1,
+            30000
+        ));
+        if (ok != 1) {
+            this.fail(lastError);
+            return;
+        }
+        if ((await this.locateVisualStudio()) != 1) {
+            this.fail(lastError);
+            return;
+        }
+        if ((await this.ensureBreakpadSource()) != 1) {
+            this.fail(lastError);
+            return;
+        }
+        if (this.prepareProject(
+            patchContent,
+            cmakeContent,
+            unistdContent,
+            getoptContent,
+            pathContent
+        ) != 1) {
+            this.fail(lastError);
+            return;
+        }
+        if ((await this.prepareSource()) != 1) {
+            this.fail(lastError);
+            return;
+        }
+
+        ok = (await this.runStage(
+            "configure-vs2022",
+            cmakeExe,
+            [
+                "-S",
+                projectDir,
+                "-B",
+                buildDir,
+                "-G",
+                "Visual Studio 17 2022",
+                "-A",
+                "x64",
+                "-DBREAKPAD_SOURCE_DIR:PATH=" + sourceRoot,
+                "-DBREAKPAD_VS_ROOT:PATH=" + vsRoot,
+                "-DCMAKE_INSTALL_PREFIX:PATH=" + installRoot
+            ],
+            root,
+            1,
+            120000
+        ));
+        if (ok != 1) {
+            this.fail(lastError);
+            return;
+        }
+
+        ok = (await this.runStage(
+            "build-vs2022-release",
+            msbuildExe,
+            [
+                File.join(buildDir, "INSTALL.vcxproj"),
+                "/m",
+                "/nologo",
+                "/verbosity:minimal",
+                "/p:Configuration=Release",
+                "/p:Platform=x64",
+                "/p:PlatformToolset=v143"
+            ],
+            buildDir,
+            1,
+            0
+        ));
+        if (ok != 1) {
+            this.fail(lastError);
+            return;
+        }
+
+        Util.log("Breakpad Windows toolchain completed with Visual Studio 2022");
+        Util.log("Artifacts: third_party_build/breakpad-install");
+        App.exit();
+    }
+}
+
+var builder = new(BreakpadWindowsBuilder);
+builder.run();
