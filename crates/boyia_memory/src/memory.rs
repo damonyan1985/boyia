@@ -243,9 +243,7 @@ pub unsafe fn delete_data(data: *mut LVoid, mempool: *mut LVoid) {
     if pool.mFirstBlock == p_header {
         pool.mFirstBlock = (*p_header).mNext;
     } else {
-        if !(*p_header).mNext.is_null() {
-            (*(*p_header).mPrevious).mNext = (*p_header).mNext;
-        }
+        (*(*p_header).mPrevious).mNext = (*p_header).mNext;
     }
     pool.mUsed -= K_MEMORY_HEADER_LEN as LInt + (*p_header).mSize;
 }
