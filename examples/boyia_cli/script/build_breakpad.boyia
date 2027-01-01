@@ -8,11 +8,13 @@ class BreakpadWindowsBuilder {
     prop installRoot = "";
     prop logDir = "";
     prop breakpadGitUrl = "https://gitcode.com/gh_mirrors/br/breakpad.git";
-    prop breakpadCommit = "f80f2888031b0570783011476a5e862fb7d848a1";
-    prop breakpadTag = "v2024.02.16";
+    prop breakpadCommit = "69e9aada412e81575a95d0d94f4592fe1b8dfc15";
+    prop breakpadTag = "v2026.07.24";
     prop vsRoot = "";
     prop cmakeExe = "";
     prop msbuildExe = "";
+    prop crtMode = "dynamic";
+    prop runtimeLibrary = "MultiThreadedDLL";
     prop lastStdout = "";
     prop lastError = "";
 
@@ -226,12 +228,12 @@ class BreakpadWindowsBuilder {
             "$vswhere = Join-Path ${env:ProgramFiles(x86)} " +
             "'Microsoft Visual Studio/Installer/vswhere.exe'; " +
             "if (-not (Test-Path $vswhere)) { throw 'vswhere not found'; }; " +
-            "& $vswhere -latest -products * -version '[17.0,18.0)' " +
+            "& $vswhere -latest -products * -version '[18.0,19.0)' " +
             "-requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 " +
             "-property installationPath";
 
         if ((await this.runStage(
-            "find-vs2022",
+            "find-vs2026",
             "powershell.exe",
             [
                 "-NoLogo",
@@ -249,7 +251,7 @@ class BreakpadWindowsBuilder {
 
         vsRoot = lastStdout.trim();
         if (vsRoot.length() == 0) {
-            lastError = "Visual Studio 2022 with the x64 C++ workload was not found";
+            lastError = "Visual Studio 2026 with the x64 C++ workload was not found";
             return 0;
         }
 
@@ -276,37 +278,8 @@ class BreakpadWindowsBuilder {
             return 0;
         }
 
-        Util.log("Visual Studio 2022: " + vsRoot);
+        Util.log("Visual Studio 2026: " + vsRoot);
         return 1;
-    }
-
-    fun msvcPatchText() {
-        return this.linesText([
-            "diff --git a/src/common/string_view.h b/src/common/string_view.h",
-            "--- a/src/common/string_view.h",
-            "+++ b/src/common/string_view.h",
-            "@@ -29,6 +29,7 @@",
-            " #ifndef COMMON_STRING_VIEW_H__",
-            " #define COMMON_STRING_VIEW_H__",
-            " ",
-            "+#include <algorithm>",
-            " #include <cassert>",
-            " #include <cstring>",
-            " #include <ostream>",
-            "diff --git a/src/client/windows/crash_generation/minidump_generator.cc b/src/client/windows/crash_generation/minidump_generator.cc",
-            "--- a/src/client/windows/crash_generation/minidump_generator.cc",
-            "+++ b/src/client/windows/crash_generation/minidump_generator.cc",
-            "@@ -179,7 +179,7 @@",
-            "   stream_data->Reserved = 0;",
-            "   std::copy(operations_.begin(),",
-            "             operations_.end(),",
-            "-#if defined(_MSC_VER) && !defined(_LIBCPP_STD_VER)",
-            "+#if defined(_MSC_VER) && !defined(_LIBCPP_STD_VER) && _MSC_VER < 1951",
-            "             stdext::checked_array_iterator<AVRF_HANDLE_OPERATION*>(",
-            "                 reinterpret_cast<AVRF_HANDLE_OPERATION*>(stream_data + 1),",
-            "                 operations_.size())",
-            ""
-        ]);
     }
 
     fun unistdText() {
@@ -413,14 +386,14 @@ class BreakpadWindowsBuilder {
             "",
             "namespace google_breakpad {",
             "",
-            "string BaseName(const string& path) {",
+            "std::string BaseName(const std::string& path) {",
             "  const size_t slash = path.find_last_of(\"/\\\\\");",
-            "  return slash == string::npos ? path : path.substr(slash + 1);",
+            "  return slash == std::string::npos ? path : path.substr(slash + 1);",
             "}",
             "",
-            "string DirName(const string& path) {",
+            "std::string DirName(const std::string& path) {",
             "  const size_t slash = path.find_last_of(\"/\\\\\");",
-            "  if (slash == string::npos) {",
+            "  if (slash == std::string::npos) {",
             "    return \".\";",
             "  }",
             "  if (slash == 0) {",
@@ -437,18 +410,18 @@ class BreakpadWindowsBuilder {
     fun cmakeText() {
         return this.linesText([
             "cmake_minimum_required(VERSION 3.20)",
-            "project(boyia_breakpad_vs2022 LANGUAGES C CXX)",
+            "project(boyia_breakpad_vs2026 LANGUAGES C CXX)",
             "",
-            "if(NOT CMAKE_GENERATOR STREQUAL \"Visual Studio 17 2022\")",
-            "  message(FATAL_ERROR \"Use the Visual Studio 17 2022 generator\")",
+            "if(NOT CMAKE_GENERATOR STREQUAL \"Visual Studio 18 2026\")",
+            "  message(FATAL_ERROR \"Use the Visual Studio 18 2026 generator\")",
             "endif()",
             "",
-            "set(CMAKE_CXX_STANDARD 17)",
+            "set(CMAKE_CXX_STANDARD 20)",
             "set(CMAKE_CXX_STANDARD_REQUIRED ON)",
             "set(CMAKE_INSTALL_MESSAGE NEVER)",
             "add_compile_options(/W0)",
             "set(BREAKPAD_SOURCE_DIR \"\" CACHE PATH \"Breakpad source directory\")",
-            "set(BREAKPAD_VS_ROOT \"\" CACHE PATH \"Visual Studio 2022 directory\")",
+            "set(BREAKPAD_VS_ROOT \"\" CACHE PATH \"Visual Studio 2026 directory\")",
             "set(SRC \"${BREAKPAD_SOURCE_DIR}/src\")",
             "",
             "if(NOT EXISTS \"${SRC}/processor/minidump.cc\")",
@@ -506,7 +479,7 @@ class BreakpadWindowsBuilder {
             "  \"${SRC}/common/*.cc\" \"${SRC}/common/*.c\" \"${SRC}/client/*.cc\")",
             "list(APPEND LIBBREAKPAD_CLIENT_SOURCES ${LIBBREAKPAD_COMMON_SOURCES})",
             "list(FILTER LIBBREAKPAD_CLIENT_SOURCES EXCLUDE REGEX",
-            "  \"/sender|/tests|/unittests|/testcases|_unittest|_test\")",
+            "  \"/sender|/tests|/unittests|/testcases|_unittest|_test|test_assembler\")",
             "list(FILTER LIBBREAKPAD_CLIENT_SOURCES EXCLUDE REGEX",
             "  \"language.cc|path_helper.cc|stabs_to_module.cc|stabs_reader.cc|minidump_file_writer.cc\")",
             "add_library(libbreakpad_client STATIC ${LIBBREAKPAD_CLIENT_SOURCES})",
@@ -549,16 +522,9 @@ class BreakpadWindowsBuilder {
         ]);
     }
 
-    fun prepareProject(patchContent, cmakeContent, unistdContent, getoptContent, pathContent) {
+    fun prepareProject(cmakeContent, unistdContent, getoptContent, pathContent) {
         if (File.createDirsSync(projectDir) != 1) {
             lastError = "cannot create: " + projectDir;
-            return 0;
-        }
-        if (File.writeSync(
-            PathPlugin.join(projectDir, "msvc.patch"),
-            patchContent
-        ) != 1) {
-            lastError = "cannot write generated msvc.patch";
             return 0;
         }
         if (File.writeSync(
@@ -593,44 +559,33 @@ class BreakpadWindowsBuilder {
         return 1;
     }
 
-    prop async prepareSource() {
-        if ((await this.runStage(
-            "reset-msvc-sources",
-            "git",
-            [
-                "checkout",
-                "--",
-                "src/common/string_view.h",
-                "src/client/windows/crash_generation/minidump_generator.cc"
-            ],
-            sourceRoot,
-            1,
-            30000
-        )) != 1) {
-            return 0;
-        }
-
-        if ((await this.runStage(
-            "apply-msvc-patch",
-            "git",
-            [
-                "apply",
-                "--whitespace=nowarn",
-                PathPlugin.join(projectDir, "msvc.patch")
-            ],
-            sourceRoot,
-            1,
-            30000
-        )) != 1) {
-            return 0;
-        }
-
-        return 1;
-    }
-
     fun fail(message) {
         Util.log("Breakpad Windows build failed: " + message);
         App.exit();
+    }
+
+    // Read a `--name=value` option forwarded by the CLI; "" when absent.
+    fun option(name) {
+        return OS.arg(name);
+    }
+
+    fun readCrtOption() {
+        var crt = this.option("crt");
+        if (crt.length() == 0) {
+            crt = "dynamic";
+        }
+        if (crt.equal("dynamic") == 1) {
+            crtMode = "dynamic";
+            runtimeLibrary = "MultiThreadedDLL";
+            return 1;
+        }
+        if (crt.equal("static") == 1) {
+            crtMode = "static";
+            runtimeLibrary = "MultiThreaded";
+            return 1;
+        }
+        lastError = "unsupported --crt=" + crt + " (expected: static or dynamic)";
+        return 0;
     }
 
     prop async run() {
@@ -638,8 +593,12 @@ class BreakpadWindowsBuilder {
             this.fail("this script supports Windows only");
             return;
         }
+        if (this.readCrtOption() != 1) {
+            this.fail(lastError);
+            return;
+        }
+        Util.log("MSVC CRT: " + crtMode + " (" + runtimeLibrary + ")");
 
-        var patchContent = this.msvcPatchText();
         var cmakeContent = this.cmakeText() + this.cmakeTargetsText();
         var unistdContent = this.unistdText();
         var getoptContent = this.getoptText();
@@ -653,8 +612,8 @@ class BreakpadWindowsBuilder {
 
         // Anchor not-yet-created nested paths at the root directory above.
         sourceRoot = PathPlugin.join(root, "breakpad");
-        projectDir = PathPlugin.join(root, "breakpad-vs2022");
-        buildDir = PathPlugin.join(root, "breakpad-vs2022-build");
+        projectDir = PathPlugin.join(root, "breakpad-vs2026");
+        buildDir = PathPlugin.join(root, "breakpad-vs2026-build");
         installRoot = PathPlugin.join(root, "breakpad-install");
         logDir = PathPlugin.join(root, "logs");
 
@@ -683,7 +642,6 @@ class BreakpadWindowsBuilder {
             return;
         }
         if (this.prepareProject(
-            patchContent,
             cmakeContent,
             unistdContent,
             getoptContent,
@@ -692,13 +650,9 @@ class BreakpadWindowsBuilder {
             this.fail(lastError);
             return;
         }
-        if ((await this.prepareSource()) != 1) {
-            this.fail(lastError);
-            return;
-        }
 
         ok = (await this.runStage(
-            "configure-vs2022",
+            "configure-vs2026",
             cmakeExe,
             [
                 "-S",
@@ -706,11 +660,12 @@ class BreakpadWindowsBuilder {
                 "-B",
                 buildDir,
                 "-G",
-                "Visual Studio 17 2022",
+                "Visual Studio 18 2026",
                 "-A",
                 "x64",
                 "-DBREAKPAD_SOURCE_DIR:PATH=" + sourceRoot,
                 "-DBREAKPAD_VS_ROOT:PATH=" + vsRoot,
+                "-DCMAKE_MSVC_RUNTIME_LIBRARY=" + runtimeLibrary,
                 "-DCMAKE_INSTALL_PREFIX:PATH=" + installRoot
             ],
             root,
@@ -723,7 +678,7 @@ class BreakpadWindowsBuilder {
         }
 
         ok = (await this.runStage(
-            "build-vs2022-release",
+            "build-vs2026-release",
             msbuildExe,
             [
                 PathPlugin.join(buildDir, "INSTALL.vcxproj"),
@@ -732,7 +687,7 @@ class BreakpadWindowsBuilder {
                 "/verbosity:minimal",
                 "/p:Configuration=Release",
                 "/p:Platform=x64",
-                "/p:PlatformToolset=v143"
+                "/p:PlatformToolset=v145"
             ],
             buildDir,
             1,
@@ -743,7 +698,8 @@ class BreakpadWindowsBuilder {
             return;
         }
 
-        Util.log("Breakpad Windows toolchain completed with Visual Studio 2022");
+        Util.log("Breakpad Windows toolchain completed with Visual Studio 2026");
+        Util.log("MSVC CRT: " + crtMode);
         Util.log("Artifacts: third_party_build/breakpad-install");
         App.exit();
     }

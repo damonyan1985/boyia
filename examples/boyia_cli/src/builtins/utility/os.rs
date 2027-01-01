@@ -8,8 +8,30 @@ use serde_json::{json, Value, Value as JsonValue};
 use std::env;
 use std::io::Read;
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 use std::thread;
 use std::time::{Duration, Instant};
+
+/// Options following the script path on the command line (`--key=value`).
+static SCRIPT_ARGS: OnceLock<Vec<String>> = OnceLock::new();
+
+/// Record the command line options forwarded to the running script.
+pub fn set_script_args(args: Vec<String>) {
+    let _ = SCRIPT_ARGS.set(args);
+}
+
+/// Look up a `--name=value` option forwarded to the running script.
+pub fn script_arg(name: &str) -> String {
+    for item in SCRIPT_ARGS.get().map(Vec::as_slice).unwrap_or(&[]) {
+        let body = item.trim_start_matches('-');
+        match body.split_once('=') {
+            Some((key, value)) if key == name => return value.to_string(),
+            None if body == name => return String::new(),
+            _ => {}
+        }
+    }
+    String::new()
+}
 
 fn system_failure(message: impl Into<String>) -> Value {
     json!({
@@ -201,6 +223,12 @@ impl OsBuiltins {
             .or_else(|| env::var_os("USERPROFILE"))
             .map(|p| p.to_string_lossy().into_owned())
             .unwrap_or_default()
+    }
+
+    /// Value of a script option, e.g. `OS.arg("crt")` for `--crt=static`.
+    #[boyia_builtin_method(method = "arg")]
+    fn os_arg(name: String) -> String {
+        script_arg(&name)
     }
 
     #[boyia_builtin_method(method = "chdir")]

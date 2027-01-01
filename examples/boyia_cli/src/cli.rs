@@ -48,23 +48,42 @@ fn resolve_entry_script_from_rc() -> Result<PathBuf, String> {
     ))
 }
 
+/// Parsed command line: the entry script plus options forwarded to it.
+///
+/// `script` is empty when no path was given and `.boyia_rc` should be used.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct CliArgs {
+    pub script: String,
+    pub script_args: Vec<String>,
+}
+
 /// Parse `argv` (program name stripped). Returns `None` for help flags.
-pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Option<String>, String> {
-    let mut paths = Vec::new();
+///
+/// The first non-option argument is the script path; every following argument
+/// is forwarded to the script and must start with `--`.
+pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Option<CliArgs>, String> {
+    let mut parsed = CliArgs::default();
+    let mut has_script = false;
     for arg in args {
-        if arg == "-h" || arg == "--help" {
-            return Ok(None);
+        if !has_script {
+            if arg == "-h" || arg == "--help" {
+                return Ok(None);
+            }
+            if arg.starts_with('-') {
+                return Err(format!("unknown option: {arg}"));
+            }
+            parsed.script = arg;
+            has_script = true;
+            continue;
         }
-        if arg.starts_with('-') {
-            return Err(format!("unknown option: {arg}"));
+        if !arg.starts_with("--") {
+            return Err(format!(
+                "unexpected argument: {arg} (script options must start with --)"
+            ));
         }
-        paths.push(arg);
+        parsed.script_args.push(arg);
     }
-    match paths.len() {
-        0 => Ok(Some(String::new())), // signal: use .boyia_rc
-        1 => Ok(Some(paths.into_iter().next().unwrap())),
-        n => Err(format!("expected at most one script path, got {n}")),
-    }
+    Ok(Some(parsed))
 }
 
 pub fn print_usage(program: &str) {
@@ -73,7 +92,10 @@ pub fn print_usage(program: &str) {
 Boyia CLI — compile and run Boyia scripts
 
 Usage:
-  {program} [script.boyia]
+  {program} [script.boyia] [--option=value ...]
+
+Script options (everything after the script path) are forwarded to the script
+and can be read from Boyia with OS.args().
 
 Script resolution:
   1. If a path is given on the command line and the file exists, use it.

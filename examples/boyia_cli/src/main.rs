@@ -35,8 +35,14 @@ fn main() {
             print_usage(&program);
             return;
         }
-        Ok(Some(path)) if path.is_empty() => None,
-        Ok(Some(path)) => Some(path),
+        Ok(Some(parsed)) => {
+            builtins::utility::os::set_script_args(parsed.script_args);
+            if parsed.script.is_empty() {
+                None
+            } else {
+                Some(parsed.script)
+            }
+        }
         Err(err) => {
             eprintln!("Error: {err}\n");
             print_usage(&program);
